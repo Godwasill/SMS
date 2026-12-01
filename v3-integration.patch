@@ -1,0 +1,303 @@
+--- a/osm-exhibition-v3.html
++++ b/osm-exhibition-v3.html
+@@ -4,7 +4,7 @@
+ <meta charset="utf-8">
+ <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+ <meta name="theme-color" content="#20221e">
+-<title>ОСМ — выставка v3</title>
++<title>ОСМ — выставка v3 · визуальный этап 2</title>
+ <style>
+ :root{color-scheme:dark;font-family:Arial,"Helvetica Neue",sans-serif;--edge:clamp(16px,2.5vw,38px)}
+ *{box-sizing:border-box}
+@@ -60,6 +60,7 @@
+ </div>
+ <div id="boot" role="status">Загружается пространство…</div>
+ </main>
++<script src="./visual.js"></script>
+ <script type="module">
+ // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
+ const CONFIG = {
+@@ -81,11 +82,11 @@
+     matWidth:.66,lyingLength:1.89,sittingLength:1.13,headMargin:.24,
+     speakerRadius:.145,lyingSpeakerY:.77,sittingSpeakerY:1.58,
+     posterX:.37,posterWidth:1.07,posterHeight:1.40,posterY:1.79},
+-  curtain:{sideCover:.40,overlap:.16,height:2.16,parting:.135,sway:.072},
+-  camera:{fov:70,near:.025,far:24,stand:1.61,deskEye:1.17,sitEye:.88,lieEye:.17,
++  curtain:{sideCover:.45,overlap:.16,height:3.5,parting:.135,sway:.072},
++  camera:{fov:55,near:.025,far:24,stand:1.61,deskEye:1.17,sitEye:.88,lieEye:.17,
+     proneEye:.25,radius:.195,spawn:{x:-.16,z:5.77,yaw:-.84,pitch:-.11},
+     walkSpeed:1.62,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
+-    turnTime:.055,startTime:.115,stopTime:.085,stepHeight:.013,stepLength:.86,breathHeight:.005,breathPeriod:6.8,
++    turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,
+     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49},
+   light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,entry:24,desk:3.1,hall:90,monitor:.65,floodColor:0xffc36b,
+     lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024},
+@@ -99,27 +100,28 @@
+ // Координаты в метрах; angle и rotation — радианы. url: путь assets/... или HTTPS.
+ // Пустая ссылка = процедурная заглушка. bin: координаты локальные относительно бака.
+ const ASSETS = {
++  textures:{wall:'',floor:''}, // дополнительные карты краски и пола входного помещения
+   monitorImage:'', // изображение на экране
+   posters:[
+     {id:'corridorMain',url:'',x:.37,y:1.79,z:2.479,w:1.07,h:1.40,angle:0,rotation:0,opacity:1,style:0}, // коридор, большой плакат
+-    {id:'corridorLeft',url:'',x:-.63,y:1.55,z:2.480,w:.68,h:.90,angle:0,rotation:0,opacity:1,style:1},
+-    {id:'entryRight',url:'',x:3.991,y:1.78,z:4.48,w:.65,h:.88,angle:-Math.PI/2,rotation:0,opacity:1,style:2},
++    {id:'corridorLeft',url:'',x:-.63,y:1.55,z:2.480,w:.68,h:.90,angle:0,rotation:0,opacity:1,style:1}, // малый плакат в коридоре
++    {id:'entryRight',url:'',x:3.991,y:1.78,z:4.48,w:.65,h:.88,angle:-Math.PI/2,rotation:0,opacity:1,style:2}, // справа над рабочим местом
+     {id:'aboveBin',url:'',x:-3.991,y:1.64,z:4.87,w:.81,h:1.10,angle:Math.PI/2,rotation:0,opacity:1,style:1}, // над ним прожектор
+-    {id:'entryBack',url:'',x:1.91,y:1.65,z:5.991,w:.70,h:.94,angle:Math.PI,rotation:0,opacity:1,style:0}
++    {id:'entryBack',url:'',x:1.91,y:1.65,z:5.991,w:.70,h:.94,angle:Math.PI,rotation:0,opacity:1,style:0} // у входной двери
+   ],
+   graffiti:[
+-    {id:'entryLeft01',url:'',x:-3.987,y:1.05,z:3.80,w:.92,h:.34,angle:Math.PI/2,rotation:-.08,opacity:.65,cover:.28},
+-    {id:'entryLeft02',url:'',x:-3.987,y:2.35,z:5.53,w:.75,h:.32,angle:Math.PI/2,rotation:.13,opacity:.5,cover:.4},
+-    {id:'entryRight01',url:'',x:3.987,y:2.45,z:3.78,w:.84,h:.31,angle:-Math.PI/2,rotation:-.1,opacity:.6,cover:.22},
+-    {id:'entryRight02',url:'',x:3.987,y:1.05,z:5.45,w:.60,h:.27,angle:-Math.PI/2,rotation:.1,opacity:.45,cover:.38},
+-    {id:'entryBack01',url:'',x:-2.25,y:1.83,z:5.987,w:1.10,h:.42,angle:Math.PI,rotation:-.07,opacity:.66,cover:.20},
+-    {id:'entryBack02',url:'',x:2.83,y:2.39,z:5.987,w:.72,h:.27,angle:Math.PI,rotation:.1,opacity:.50,cover:.35},
+-    {id:'corridor01',url:'',x:-2.55,y:1.45,z:2.483,w:1.12,h:.45,angle:0,rotation:.05,opacity:.62,cover:.20},
+-    {id:'corridor02',url:'',x:-1.63,y:2.55,z:2.483,w:.88,h:.32,angle:0,rotation:-.12,opacity:.42,cover:.35},
+-    {id:'corridor03',url:'',x:1.68,y:1.52,z:2.483,w:.93,h:.38,angle:0,rotation:.09,opacity:.57,cover:.27},
++    {id:'entryLeft01',url:'',x:-3.987,y:1.05,z:3.80,w:.92,h:.34,angle:Math.PI/2,rotation:-.08,opacity:.65,cover:.28}, // вход, левая стена у сетки
++    {id:'entryLeft02',url:'',x:-3.987,y:2.35,z:5.53,w:.75,h:.32,angle:Math.PI/2,rotation:.13,opacity:.5,cover:.4}, // вход, левая стена у двери
++    {id:'entryRight01',url:'',x:3.987,y:2.45,z:3.78,w:.84,h:.31,angle:-Math.PI/2,rotation:-.1,opacity:.6,cover:.22}, // вход, справа у сетки
++    {id:'entryRight02',url:'',x:3.987,y:1.05,z:5.45,w:.60,h:.27,angle:-Math.PI/2,rotation:.1,opacity:.45,cover:.38}, // вход, справа возле стола
++    {id:'entryBack01',url:'',x:-2.25,y:1.83,z:5.987,w:1.10,h:.42,angle:Math.PI,rotation:-.07,opacity:.66,cover:.20}, // входная стена слева от двери
++    {id:'entryBack02',url:'',x:2.83,y:2.39,z:5.987,w:.72,h:.27,angle:Math.PI,rotation:.1,opacity:.50,cover:.35}, // входная стена справа от двери
++    {id:'corridor01',url:'',x:-2.55,y:1.45,z:2.483,w:1.12,h:.45,angle:0,rotation:.05,opacity:.62,cover:.20}, // коридор у прорези в сетке
++    {id:'corridor02',url:'',x:-1.63,y:2.55,z:2.483,w:.88,h:.32,angle:0,rotation:-.12,opacity:.42,cover:.35}, // верх левой части стены коридора
++    {id:'corridor03',url:'',x:1.68,y:1.52,z:2.483,w:.93,h:.38,angle:0,rotation:.09,opacity:.57,cover:.27}, // коридор ближе к лазу
+     {id:'binMain',url:'',parent:'bin',x:0,y:.78,z:.494,w:1.40,h:.35,angle:0,rotation:0,opacity:.9,cover:0}, // НЕ ВЕРЬ МАШИНАМ
+-    {id:'binSide',url:'',parent:'bin',x:-.865,y:.69,z:0,w:.72,h:.30,angle:-Math.PI/2,rotation:-.12,opacity:.77,cover:.12},
+-    {id:'binRear',url:'',parent:'bin',x:.15,y:.65,z:-.494,w:.86,h:.34,angle:Math.PI,rotation:.08,opacity:.7,cover:.15}
++    {id:'binSide',url:'',parent:'bin',x:-.865,y:.69,z:0,w:.72,h:.30,angle:-Math.PI/2,rotation:-.12,opacity:.77,cover:.12}, // левая боковина бака
++    {id:'binRear',url:'',parent:'bin',x:.15,y:.65,z:-.494,w:.86,h:.34,angle:Math.PI,rotation:.08,opacity:.7,cover:.15} // обратная сторона бака
+   ],
+   three:'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
+   site:'https://sacred-machine-society.org',
+@@ -235,23 +237,13 @@
+ const loader=new T.TextureLoader();
+ function loadAsset(url,apply){if(!url)return;loader.load(url,t=>{t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());apply(t);assetDirty=true},undefined,()=>console.warn('Не загружено изображение:',url))}
+ const prints=['wave','signal','type'].map(k=>material('#fff',0,.94,{map:printTexture(k)}));
+-function poster(spec){
+-  const {x,y,z,w,h,angle,style,rotation,opacity,url}=spec;
+-  const g=node(x,y,z,angle);g.rotation.z=rotation;
+-  const mat=prints[style].clone();mat.opacity=opacity;mat.transparent=opacity<1;
+-  wallPanel(g,0,0,0,w,h,0,mat);loadAsset(url,t=>{mat.map=t;mat.needsUpdate=true});
+-  for(const sx of [-1,1]){const tape=box(g,sx*(w*.5-.035),h*.5-.017,.002,.073,.026,.002,M.paper,false);tape.rotation.z=sx*.19}
+-}
+ function tagTexture(spec,source){
+   return canvasTexture(768,300,(g,w,h)=>{
+-    if(source){g.drawImage(source,0,0,w,h)}else{
+-      const main=spec.id==='binMain';g.save();g.translate(w*.045,h*.70);g.rotate(-.045);
+-      g.fillStyle=spec.parent==='bin'?'#cbcbb6':'#37382e';g.strokeStyle=g.fillStyle;g.lineWidth=5;
+-      g.font=main?'italic bold 65px Arial':'italic 110px cursive';
+-      const words=['OSM','VOID','MACHINE','NO SIGNAL','// ОСМ'];
+-      g.fillText(main?'НЕ ВЕРЬ МАШИНАМ':words[Array.from(spec.id).reduce((a,c)=>a+c.charCodeAt(0),0)%words.length],0,0,w*.91);
+-      g.beginPath();g.moveTo(0,main?-5:12);g.bezierCurveTo(w*.26,-35,w*.55,26,w*.91,main?-58:8);g.stroke();g.restore();
+-    }
++    if(source){
++      const ratio=Math.min(spec.w/source.width,spec.h/source.height);
++      const dw=source.width*ratio*w/spec.w,dh=source.height*ratio*h/spec.h;
++      g.drawImage(source,(w-dw)/2,(h-dh)/2,dw,dh)
++    }else visual.tag(g,w,h,spec);
+     // Убираем участки красочного слоя: через них видна исходная стена.
+     g.globalCompositeOperation='destination-out';
+     let n=Array.from(spec.id).reduce((a,c)=>a+c.charCodeAt(0),19);const rnd=()=>{n=(1664525*n+1013904223)>>>0;return n/4294967296};
+@@ -281,13 +273,10 @@
+ box(scene,0,R.height+.06,(frontWall-end)/2,R.width,.12,end+frontWall,M.white,false);
+ box(scene,0,1.05,end-.015,R.entranceWidth,2.10,.03,M.iron,false);
+ box(scene,-.46,1.01,end-.046,.15,.026,.05,M.steel);
+-const wl=R.holeX-R.holeWidth/2,wr=R.holeX+R.holeWidth/2;
+-function divider(left,right,y0,y1){
+-  box(scene,(left+right)/2,(y0+y1)/2,(frontWall+hallWall)/2,right-left,y1-y0,R.wallDepth,M.concrete,false);
+-  box(scene,(left+right)/2,(y0+y1)/2,hallWall-.003,right-left,y1-y0,.006,M.white,false)
+-}
+-divider(-half,wl,0,R.height);divider(wr,half,0,R.height);divider(wl,wr,R.holeHeight,R.height);
+-ASSETS.posters.forEach(poster);
++const visual=window.createOSMVisual({T,C,ASSETS,M,scene,canvasTexture,material,node,obj,box,bar,cyl,
++  contact,loadAsset,geometry,prints,frontWall,hallWall,aisleZ,invalidate:()=>{assetDirty=true}});
++visual.divider();
++ASSETS.posters.forEach(visual.poster);
+ ASSETS.graffiti.filter(g=>g.parent!=='bin').forEach(g=>graffiti(g,scene));
+ for(const x of [-2.88,2.45]){bar(scene,[x,R.height-.09,frontWall],[x,R.height-.09,end],.021,M.iron)}
+ for(const y of [R.height-.18,R.height-.25])bar(scene,[-half,y,frontWall+.08],[half,y,frontWall+.08],.016,M.steel);
+@@ -321,10 +310,11 @@
+ bar(scene,[-half,R.height-.09,R.fenceZ],[half,R.height-.09,R.fenceZ],.026,M.iron);
+ bar(scene,[fr,.063,R.fenceZ],[half,.063,R.fenceZ],.016,M.iron);
+ // Два полотна внахлёст. Крайние кромки возвращаются к стене и закрывают боковой обзор.
++visual.fence();
+ const fabric=C.curtain, curtainWidth=R.holeWidth+2*fabric.sideCover;
+ const curtains=[];
+ for(const side of [-1,1]){
+-  const h=fabric.height,w=(curtainWidth+fabric.overlap)/2;
++  const h=Math.max(fabric.height,R.height+.014),w=(curtainWidth+fabric.overlap)/2;
+   const geo=new T.PlaneGeometry(w,h,48,16),pos=geo.attributes.position;
+   const weights=new Float32Array(pos.count);
+   for(let i=0;i<pos.count;i++){
+@@ -362,19 +352,7 @@
+ }
+ const B=C.bin,D=C.desk,S=C.rack;
+ const bin=node(B.x,0,B.z,B.angle);
+-contact(bin,0,0,B.w*1.43,B.d*1.72);
+-const bodyHeight=B.h-.25;
+-box(bin,0,.17+bodyHeight/2,0,B.w,bodyHeight,B.d,M.bin);
+-for(const x of [-1,1])for(const z of [-1,1]){
+-  const wheel=cyl(bin,x*(B.w/2-.12),.095,z*(B.d/2-.11),.09,.065,M.rubber);wheel.rotation.z=PI/2;
+-  box(bin,x*(B.w/2-.12),.19,z*(B.d/2-.11),.048,.12,.06,M.steel)
+-}
+-box(bin,0,B.h-.045,0,B.w+.07,.09,B.d+.06,M.lid);
+-for(let i=-3;i<=3;i++)box(bin,i*B.w/8,B.h+.009,0,.027,.019,B.d*.87,M.lid);
+-for(const z of [-1,1]){
+-  bar(bin,[-B.w*.44,B.h-.15,z*(B.d/2+.033)],[B.w*.44,B.h-.15,z*(B.d/2+.033)],.016,M.steel);
+-  for(const x of [-1,1])box(bin,x*(B.w/2-.07),.70,z*(B.d*.5+.014),.036,.89,.028,M.bin)
+-}
++visual.container(bin,B);
+ ASSETS.graffiti.filter(g=>g.parent==='bin').forEach(g=>graffiti(g,bin));
+ const desk=node(D.x,0,D.z,D.angle),cream=material('#bdbba4'),keysMat=material('#56594e');
+ function deskAt(x,z){return {x:D.x+Math.cos(D.angle)*x+Math.sin(D.angle)*z,z:D.z-Math.sin(D.angle)*x+Math.cos(D.angle)*z}}
+@@ -422,19 +400,18 @@
+ bar(lamp,[.055,.34,0],[-.10,.49,.019],.012,M.iron);
+ const shade=node(-.109,.445,.028,0,lamp);shade.rotation.z=-.32;
+ part(shade,0,0,0,.032,.107,.10,M.iron);cyl(shade,0,-.051,0,.095,.005,M.lamp);
+-loadAsset(ASSETS.monitorImage,t=>{monitor.material.map=t;monitor.material.needsUpdate=true});
++loadAsset(ASSETS.monitorImage,t=>{
++  const image=t.image,aspect=.445/.306;
++  monitor.material.map=canvasTexture(768,Math.round(768/aspect),(g,w,h)=>{
++    const scale=Math.min(w/image.width,h/image.height),dw=image.width*scale,dh=image.height*scale;
++    g.fillStyle='#172019';g.fillRect(0,0,w,h);g.drawImage(image,(w-dw)/2,(h-dh)/2,dw,dh)
++  });t.dispose();monitor.material.needsUpdate=true
++});
+ const monitorLight=new T.PointLight(0xc7dd9e,L.monitor,1.7);desk.add(monitorLight);monitorLight.position.set(monX,monY,monZ+.23);
+ const deskLight=new T.PointLight(L.lamp,L.desk,2.1);lamp.add(deskLight);deskLight.position.set(-.12,.38,.042);
+ function cord(p,points,r,mat){for(let i=1;i<points.length;i++)bar(p,points[i-1],points[i],r,mat)}
+ cord(desk,[[monX,D.h+.12,-.18],[monX+.18,D.h+.011,-.30],[.22,D.h,-.38],[.24,.24,-.42],[.18,.017,-.39],[-.32,.016,-.35]],.008,M.rubber);
+-const boards=[material('#59674f'),material('#73765c'),material('#3f5b50')];
+-for(let i=0;i<32;i++){
+-  const inAisle=i<13,x=(random()-.5)*(R.width-.40),z=inAisle?aisleZ+(random()-.5)*.44:R.fenceZ+.24+random()*(end-R.fenceZ-.45);
+-  const g=node(x,.009,z,random()*TAU),board=i%3===0,w=board?.086+random()*.095:.025,d=board?.10:.057;
+-  box(g,0,.003,0,w,.009,d,board?boards[i%boards.length]:M.black,false);
+-  if(board){for(let j=0;j<4;j++)box(g,(random()-.5)*w*.66,.012,(random()-.5)*d*.69,.023,.012,.016,M.black,false)}
+-  else box(g,0,.005,d*.61,.017,.008,.022,M.steel,false)
+-}
++visual.debris();
+ // Сервер стоит на собственной раме. Между рамой и корпусом сабвуфера есть зазор.
+ const rack=node(S.x,0,S.z,.02);
+ contact(rack,0,0,2.19,2.0);
+@@ -446,16 +423,7 @@
+   box(rack,x,S.base/2,z,.036,S.base,.036,M.steel);box(rack,x,.016,z,.096,.028,.096,M.iron)
+ }
+ box(rack,0,S.base-.028,0,1.00,.055,1.00,M.iron);
+-box(rack,0,S.base+S.h/2,0,S.w,S.h,S.d,M.rack);
+-for(const x of [-1,1])box(rack,x*(S.w/2-.018),S.base+S.h/2,S.d/2+.012,.024,S.h-.028,.025,M.iron);
+-const faceMat=material('#363b35',.45,.68);
+-for(let i=0;i<15;i++){
+-  const y=S.base+.077+i*(S.h-.15)/15, d=S.d/2+.019;
+-  box(rack,0,y,d,S.w-.085,.079,.03,i%4===1?M.black:faceMat);
+-  box(rack,-.16,y,d+.019,.105,.014,.009,M.rubber);box(rack,.176,y,d+.019,.012,.008,.006,i%3?M.diode:M.iron);
+-  for(let j=0;j<5;j++)box(rack,-.042+j*.027,y,d+.018,.012,.029,.005,M.black)
+-}
+-for(let i=0;i<11;i++)box(rack,-S.w/2-.002,S.base+.4+i*.048,0,.006,.012,S.d*.55,M.iron,false);
++visual.server(rack,S);
+ const coat=material('#575c54'),pants=material('#40453f'),skin=material('#afa593'),bootMat=material('#363a35');
+ const audience=[];
+ function mannequin(p,pose){
+@@ -488,18 +456,7 @@
+   contact(g,0,mid,F.matWidth*1.36,len*1.12);
+   box(g,0,.014,mid,F.matWidth,.024,len,M.mat);
+   for(const off of [-1,1])box(g,0,.027,mid+off*(len/2-.045),F.matWidth-.038,.002,.007,M.matBack,false);
+-  const speaker=node(0,spY,0,0,g),r=F.speakerRadius;
+-  // Открытая корзина с видимым магнитом, подвесом и конусом, обращённым к полу.
+-  ring(speaker,0,0,0,r,.009,M.steel);ring(speaker,0,-.004,0,r*.87,.014,M.rubber);
+-  part(speaker,0,.022,0,r*.30,r*.86,.052,M.cone);
+-  ell(speaker,0,.021,0,r*.26,.020,r*.26,M.rubber);
+-  cyl(speaker,0,.099,0,r*.44,.055,M.iron);
+-  for(let i=0;i<6;i++){
+-    const a=i*TAU/6,c=Math.cos(a),s=Math.sin(a);
+-    bar(speaker,[c*r,.004,s*r],[c*r*.38,.081,s*r*.38],.007,M.steel);
+-    if(i%2===0)bar(g,[c*r*.91,spY+.012,s*r*.91],[c*.046,R.height-.03,s*.046],.0033,M.iron)
+-  }
+-  cyl(g,0,R.height-.020,0,.055,.039,M.iron);
++  visual.driver(g,index,spY);
+   const place={...spec,index,yaw,len,mid,root:g,spY,occupied:false};
+   if(spec.person){const human=node(0,.03,0,0,g);mannequin(human,spec.pose);audience.push({root:human,place})}
+   return place
+@@ -514,7 +471,7 @@
+ const floodPoster=ASSETS.posters.find(p=>p.id==='aboveBin');
+ const flood=node(floodPoster.x+.045,floodPoster.y+floodPoster.h/2+.38,floodPoster.z,floodPoster.angle);
+ box(flood,0,0,0,.19,.16,.08,M.iron);
+-const floodHead=node(0,0,.14,0,flood);floodHead.rotation.x=-.24;
++const floodHead=node(0,0,.14,0,flood);floodHead.rotation.x=.45;
+ box(floodHead,0,0,0,.48,.34,.095,M.black);
+ box(floodHead,0,0,.051,.405,.265,.013,M.steel);
+ box(floodHead,0,0,.060,.34,.204,.006,material('#b3a78d',.15,.72));
+@@ -554,7 +511,7 @@
+ }
+ const humanRoots=new Set(audience.map(a=>a.root));
+ for(const a of audience){batch(a.root,new Set());a.root.visible=false}
+-batch(scene,humanRoots);
++batch(scene,new Set([...humanRoots,...visual.excluded]));
+ renderer.shadowMap.needsUpdate=true;
+ // ────────────────── BLOCK 02 — INTERACTION ──────────────────
+ const STATES=Object.freeze({
+@@ -743,7 +700,7 @@
+   }
+ }
+ const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
+-let aimYaw=player.yaw,aimPitch=player.pitch,vx=0,vz=0,stepPhase=0,breathPhase=0,eyeOffset=0;
++let aimYaw=player.yaw,aimPitch=player.pitch,vx=0,vz=0,stepPhase=0,breathPhase=0,eyeOffset=0,sideOffset=0;
+ const blend=(dt,t)=>-Math.expm1(-dt/t);
+ function resetInput(){vx=0;vz=0;aimYaw=player.yaw;aimPitch=player.pitch}
+ function settleLook(dt){
+@@ -777,16 +734,19 @@
+   if(canStand({x:player.x,z},room))player.z=z;else vz=0
+ }
+ function eyeMotion(dt,travel,guided){
+-  let offset=0;
++  let offset=0,side=0;
+   if(!reduced.matches&&!guided){
+     if([s.DESK,s.SIT,s.LIE,s.FLOOR].includes(player.state)){
+       breathPhase=(breathPhase+dt*TAU/V.breathPeriod)%TAU;
+       offset=V.breathHeight*Math.sin(breathPhase)
+     }else if(travel>0&&dt>0){
+-      stepPhase=(stepPhase+TAU*travel/V.stepLength)%TAU;
++      stepPhase=(stepPhase+TAU*travel/V.stepLength)%(2*TAU);
++      side=V.sideStep*Math.sin(stepPhase/2)*Math.min(1,travel/(dt*V.walkSpeed));
+       offset=V.stepHeight*Math.sin(stepPhase)*Math.min(1,travel/(dt*V.walkSpeed))
+     }
+   }
++  sideOffset=lerp(sideOffset,side,blend(dt,.07));
++  if(!side&&Math.abs(sideOffset)<.00001)sideOffset=0;
+   eyeOffset=lerp(eyeOffset,offset,blend(dt,.055));
+   if(!offset&&Math.abs(eyeOffset)<.00001)eyeOffset=0
+ }
+@@ -846,7 +806,7 @@
+   if(current)el('action').querySelector('span').textContent=current.label;
+   el('people').hidden=modal;
+ }
+-function syncCamera(){cam.position.set(player.x,player.y+eyeOffset,player.z);cam.rotation.set(player.pitch,player.yaw,0,'YXZ');cam.updateMatrixWorld()}
++function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch,player.yaw,0,'YXZ');cam.updateMatrixWorld()}
+ function invoke(){if(!active||motion||modal)return;syncCamera();const a=chooseAction();if(a)a.fn()}
+ function pause(){
+   resetInput();keys.clear();dragId=null;active=false;dragMode=false;current=null;el('note').hidden=true;updateUI()
+@@ -945,7 +905,7 @@
+   get controls(){return el('audioControls')},
+   get state(){return audioName}
+ };
+-window.OSM=Object.freeze({audio:AUDIO,get visitorState(){return player.state}});
++window.OSM=Object.freeze({audio:AUDIO,setConeAmplitude:visual.setConeAmplitude,get visitorState(){return player.state}});
+ window.addEventListener('pointerdown',()=>AUDIO.activate(),true);
+ window.addEventListener('keydown',e=>{if(!e.repeat)AUDIO.activate()},true);
+ let dirty=true;
+@@ -970,8 +930,9 @@
+   if(!modal){current=chooseAction();const label=current?.label??null;if(label!==priorLabel){priorLabel=label;updateUI()}}
+   const blind=player.state===s.CRAWL?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
+   el('veil').style.opacity=String(blind);
+-  const view=[player.x,cam.position.y,player.z,player.yaw,player.pitch];
+-  if(!document.hidden&&!modal&&(clothChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||view.some((v,i)=>v!==lastView[i]))){
++  const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
++  const view=[cam.position.x,cam.position.y,cam.position.z,player.yaw,player.pitch];
++  if(!document.hidden&&!modal&&(ledChanged||clothChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||view.some((v,i)=>v!==lastView[i]))){
+     renderer.render(scene,cam);lastView=view;dirty=false;assetDirty=false
+   }
+   requestAnimationFrame(draw)
