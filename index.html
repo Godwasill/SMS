@@ -21,9 +21,10 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 #audioControls{position:absolute;right:var(--edge);top:var(--edge);pointer-events:auto}
 #audioControls:empty{display:none}
 #center{position:absolute;left:50%;bottom:var(--edge);transform:translateX(-50%);display:grid;justify-items:center;gap:8px}
-#action,#pause{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:108px;height:32px;min-height:32px;padding:1px 7px;gap:5px;border-radius:999px;pointer-events:auto;font:500 12px/13px Arial,sans-serif;letter-spacing:0;box-shadow:none;color:#fff}
+#action,#pause{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:max-content;min-width:0;height:32px;min-height:32px;padding:0 12px;gap:5px;white-space:nowrap;border-radius:999px;pointer-events:auto;font:500 12px/13px Arial,sans-serif;letter-spacing:0;box-shadow:none;color:#fff}
 #pause{position:absolute;left:var(--edge);top:var(--edge);border:1px solid #fff;background:transparent}
-#action{background:#000;border:1px solid #000;white-space:normal}
+#action{background:#000;border:1px solid #000;white-space:nowrap}
+#action span{white-space:nowrap;flex:none}
 #action kbd{flex:none;font:600 11px/14px Arial,sans-serif;border:1px solid #777;border-radius:3px;padding:0 2px}
 #note{position:absolute;bottom:calc(var(--edge) + 56px);left:50%;transform:translateX(-50%);font-size:13px;text-align:center;color:white;text-shadow:0 1px 6px #000,0 0 12px #000;max-width:85vw}
 #veil{position:absolute;inset:0;background:#050505;opacity:0;pointer-events:none}
@@ -59,7 +60,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 </div>
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=3.3-procedural"></script>
+<script src="./visual.js?v=3.4-procedural"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -85,9 +86,9 @@ const CONFIG = {
     proneEye:.25,radius:.195,spawn:{x:-.16,z:5.77,yaw:-.84,pitch:-.11},
     walkSpeed:1.62,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,restSway:.0034,restYaw:.0068,restPitch:.0046,
-    reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49},
+    reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49,standHintIdle:2.5},
   light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:1.55/3,hall:90,monitor:1.65,floodColor:0xffc36b,
-    lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024},
+    lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024,deskFadeTime:.28},
   palette:{plaster:'#a5a99c',concrete:'#888a7c',floor:'#74766c',carpet:'#9b9b95',
     hall:'#ffffff',ceiling:'#bdbbb0',iron:'#444a43',wire:'#85897d',
     bin:'#4b5545',lid:'#343a33',wood:'#999276',rack:'#262a28',mat:'#555a54',
@@ -394,16 +395,22 @@ for(let row=0;row<5;row++)for(let col=0;col<9;col++)box(floodHead,(col-4)*.035,(
 for(const sign of [-1,1])bar(flood,[sign*.19,-.09,0],[sign*.19,-.13,.13],.012,M.iron);
 flood.updateWorldMatrix(true,true);
 const floodSource=floodHead.localToWorld(vec(0,0,.10));
+// Локальные источники рабочего места и бака относятся только к входной зоне.
+const entryLights=[];
+scene.traverse(o=>{if(o.isLight)entryLights.push({light:o,level:o.intensity})});
 const ambient=new T.HemisphereLight(L.sky,L.ground,L.hemisphere);scene.add(ambient);
 function spot(from,to,color,intensity,angle,dist,shadow){
   const l=new T.SpotLight(color,intensity,dist,angle,.72,2);l.position.set(...from);l.target.position.set(...to);
   l.castShadow=shadow;
   if(shadow){l.shadow.mapSize.set(L.shadowSize,L.shadowSize);l.shadow.bias=-.00028;l.shadow.normalBias=.015;l.shadow.camera.near=.18}
-  scene.add(l,l.target)
+  scene.add(l,l.target);return l
 }
-spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,.90,5.8,true);
-spot([S.x-.32,R.height-.21,S.z+.97],[S.x,.1,S.z],L.hallColor,L.hall*L.hallLevel*.60,1.24,14,true);
-spot([S.x+.63,R.height-.23,S.z-.91],[S.x,.35,S.z+.14],L.hallColor,L.hall*L.hallLevel*.35,1.34,13,false);
+const entryFlood=spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,.90,5.8,true);
+entryLights.push({light:entryFlood,level:entryFlood.intensity});
+const hallLights=[
+  spot([S.x-.32,R.height-.21,S.z+.97],[S.x,.1,S.z],L.hallColor,L.hall*L.hallLevel*.60,1.24,14,true),
+  spot([S.x+.63,R.height-.23,S.z-.91],[S.x,.35,S.z+.14],L.hallColor,L.hall*L.hallLevel*.35,1.34,13,false)
+].map(light=>({light,level:light.intensity}));
 // Пакетирование одинаковых неподвижных деталей.
 function batch(root,skip){
   root.updateWorldMatrix(true,true);const inverse=root.matrixWorld.clone().invert(),groups=new Map();
@@ -434,6 +441,7 @@ const STATES=Object.freeze({
 const s=STATES,player={state:s.ENTRY,x:V.spawn.x,y:V.stand,z:V.spawn.z,yaw:V.spawn.yaw,pitch:V.spawn.pitch};
 let motion=null,active=false,started=false,dragMode=false,dragId=null,modal=false,
   selected=null,returnPoint=null,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
+let lastMouseMove=performance.now();
 const keys=new Set(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 function forwardYaw(a,b){return Math.atan2(-(b.x-a.x),-(b.z-a.z))}
@@ -441,6 +449,7 @@ function eyeAt(p,y=V.stand,yaw=player.yaw,pitch=player.pitch){return {x:p.x,y,z:
 function aim(p,target){return {...p,yaw:forwardYaw(p,target),pitch:Math.atan2(target.y-p.y,Math.max(.0001,distance(p,target)))}}
 function state(next){
   player.state=next;
+  if([s.DESK,s.SIT,s.LIE].includes(next))lastMouseMove=performance.now();
   el('audioControls').hidden=![s.HALL,s.SIT,s.LIE].includes(next);
   AUDIO.setState(audioState(next),{visitor:next,place:selected?.index??null,side:originSide});
 }
@@ -693,11 +702,16 @@ function chooseAction(){
 }
 let noteTimer=null;
 function flash(message,ms=2800){el('note').textContent=message;el('note').hidden=false;clearTimeout(noteTimer);noteTimer=setTimeout(()=>el('note').hidden=true,ms)}
+// Скрывается только подсказка, а не само действие на E.
+function actionVisible(now=performance.now()){
+  if(!current||!active||modal)return false;
+  return current.label!=='Встать'||now-lastMouseMove<V.standHintIdle*1000;
+}
 function updateUI(){
   el('pause').hidden=modal;
   el('pause').textContent='Пауза — esc';
   el('pause').title=active?'Пауза — Esc':'Клик — продолжить осмотр';
-  el('action').hidden=!current||!active||modal;
+  el('action').hidden=!actionVisible();
   if(current)el('action').querySelector('span').textContent=current.label;
 }
 function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch+restPitchOffset,player.yaw+restYawOffset,0,'YXZ');cam.updateMatrixWorld()}
@@ -710,7 +724,7 @@ function stopControl(){
 }
 function fallback(){
   if(modal||document.hidden||!document.hasFocus())return;
-  active=true;started=true;dragMode=true;canvas.focus({preventScroll:true});updateUI();flash('Для обзора перетаскивай сцену мышью')
+  active=true;started=true;dragMode=true;lastMouseMove=performance.now();canvas.focus({preventScroll:true});updateUI();flash('Для обзора перетаскивай сцену мышью')
 }
 function engage(){
   if(modal||active)return;
@@ -722,7 +736,7 @@ document.addEventListener('pointerlockchange',()=>{
   keys.clear();
   if(document.pointerLockElement===canvas){
     if(modal){stopControl();return}
-    active=true;started=true;dragMode=false;updateUI()
+    active=true;started=true;dragMode=false;lastMouseMove=performance.now();updateUI()
   }else pause()
 });
 document.addEventListener('pointerlockerror',fallback);
@@ -736,7 +750,10 @@ function endDrag(){dragId=null}
 canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
 canvas.addEventListener('lostpointercapture',endDrag);
 document.addEventListener('mousemove',e=>{
-  if(document.pointerLockElement===canvas||dragMode&&dragId!==null)look(e.movementX,e.movementY,dragMode?V.dragSpeed:V.mouseSpeed)
+  if(document.pointerLockElement===canvas||dragMode&&dragId!==null){
+    if(e.movementX||e.movementY)lastMouseMove=performance.now();
+    look(e.movementX,e.movementY,dragMode?V.dragSpeed:V.mouseSpeed)
+  }
 });
 const movementKeys=new Set(['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 window.addEventListener('keydown',e=>{
@@ -805,7 +822,29 @@ function resize(){
   renderer.setSize(w,h,false);cam.aspect=w/h;cam.updateProjectionMatrix()
 }
 window.addEventListener('resize',resize);resize();syncCamera();state(s.ENTRY);
-let prevTime=0,priorLabel=null,lastView=[];
+let prevTime=0,priorLabel=null,lastView=[],deskMix=0,previousRoomMix=-1,previousLightMix=-1;
+function updateLighting(dt){
+  // Смена комнаты только при физическом проходе сквозь штору.
+  // Обычная ходьба вдоль стены не изменяет свет или экспозицию зала.
+  let roomMix=1;
+  if(player.state===s.CRAWL)roomMix=T.MathUtils.smoothstep(player.z,curtainZ-.09,curtainZ+.09);
+  else if([s.HALL,s.SIT,s.LIE].includes(player.state)||player.state===s.FLOOR&&originSide==='hall')roomMix=0;
+  // Отдельно сохраняем эффект адаптации зрения за столом, начиная с самой посадки.
+  const targetDesk=motion?(motion.next===s.DESK&&motion.index===motion.frames.length-1?1:0):(player.state===s.DESK?1:0);
+  deskMix=lerp(deskMix,targetDesk,blend(dt,L.deskFadeTime));
+  if(Math.abs(deskMix-targetDesk)<.0001)deskMix=targetDesk;
+  const lightMix=roomMix*(1-deskMix);
+  const changed=roomMix!==previousRoomMix||lightMix!==previousLightMix;
+  if(changed){
+    // Локальные лампы не освещают соседнюю комнату, в том числе через щели карты теней.
+    for(const {light,level} of entryLights)light.intensity=level*roomMix;
+    for(const {light,level} of hallLights)light.intensity=level*(1-roomMix);
+    ambient.intensity=L.hemisphere*lerp(L.hallLevel,1,lightMix);
+    renderer.toneMappingExposure=1.08*lerp(L.hallExposure,1,lightMix);
+    previousRoomMix=roomMix;previousLightMix=lightMix;
+  }
+  return changed;
+}
 function draw(time){
   const dt=Math.min(.05,Math.max(0,(time-prevTime)/1000));prevTime=time;
   let clothChanged=false;
@@ -816,16 +855,16 @@ function draw(time){
     clothChanged=swayCurtain(dt)
   }
   syncCamera();
-  if(!modal){current=chooseAction();const label=current?.label??null;if(label!==priorLabel){priorLabel=label;updateUI()}}
+  if(!modal){
+    current=chooseAction();const label=current?.label??null;
+    if(label!==priorLabel||el('action').hidden===actionVisible()){priorLabel=label;updateUI()}
+  }
   const blind=player.state===s.CRAWL?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
   el('veil').style.opacity=String(blind);
-  const thresholdStates=[s.ENTRY,s.MESH,s.AISLE,s.FLOOR,s.CRAWL];
-  const entryMix=thresholdStates.includes(player.state)?T.MathUtils.smoothstep(player.z,curtainZ-.09,curtainZ+.09):0;
-  ambient.intensity=L.hemisphere*lerp(L.hallLevel,1,entryMix);
-  renderer.toneMappingExposure=1.08*lerp(L.hallExposure,1,entryMix);
+  const lightingChanged=updateLighting(dt);
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
-  const view=[cam.position.x,cam.position.y,cam.position.z,player.yaw,player.pitch];
-  if(!document.hidden&&!modal&&(ledChanged||clothChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||view.some((v,i)=>v!==lastView[i]))){
+  const view=[cam.position.x,cam.position.y,cam.position.z,cam.rotation.y,cam.rotation.x];
+  if(!document.hidden&&!modal&&(ledChanged||clothChanged||lightingChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||view.some((v,i)=>v!==lastView[i]))){
     renderer.render(scene,cam);lastView=view;dirty=false;assetDirty=false
   }
   requestAnimationFrame(draw)

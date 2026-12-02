@@ -479,11 +479,12 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
   }
   function divider(){
     const l=R.holeX-R.holeWidth/2,r=l+R.holeWidth,h=R.holeHeight,sh=new T.Shape();
-    sh.moveTo(-half,0);sh.lineTo(l,0);
+    // Небольшой нахлёст на пол и примыкающие стены, но не на сам лаз.
+    sh.moveTo(-half-.015,-.06);sh.lineTo(l,-.06);sh.lineTo(l,0);
     for(let j=1;j<=11;j++)sh.lineTo(l+(j===11?0:range(-.023,.01)),h*j/11);
     for(let j=1;j<=22;j++)sh.lineTo(l+(r-l)*j/22,h+(j===22?0:range(-.013,.024)));
     for(let j=10;j>=0;j--)sh.lineTo(r+(j?range(-.01,.022):0),h*j/11);
-    sh.lineTo(half,0);sh.lineTo(half,R.height);sh.lineTo(-half,R.height);sh.closePath();
+    sh.lineTo(r,-.06);sh.lineTo(half+.015,-.06);sh.lineTo(half+.015,R.height+.025);sh.lineTo(-half-.015,R.height+.025);sh.closePath();
     const geo=new T.ExtrudeGeometry(sh,{depth:R.wallDepth,bevelEnabled:false}),pos=geo.attributes.position,n=geo.attributes.normal,uv=geo.attributes.uv;
     const raw=canvasTexture(256,128,(g,w,h)=>{g.fillStyle='#a69c89';g.fillRect(0,0,w,h);grain(g,w,h,38);for(let j=0;j<1300;j++){g.fillStyle=pick(['#7b786a','#bfb5a4','#a19889']);g.fillRect(rnd()*w,rnd()*h,range(1,4),range(1,3))}});
     geo.clearGroups();let start=0,prev=-1;
@@ -492,7 +493,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       if(i&&id!==prev){geo.addGroup(start,i-start,prev);start=i}prev=id;
       for(let j=i;j<i+3;j++)uv.setXY(j,id===2?(pos.getX(j)+pos.getY(j))*2:(pos.getX(j)+half)/R.width,id===2?pos.getZ(j)/R.wallDepth:pos.getY(j)/R.height)
     }
-    geo.addGroup(start,pos.count-start,prev);obj(geo,[M.concrete,M.white,material('#fff',0,.95,{map:raw,bumpMap:raw,bumpScale:.003})],scene,0,0,hallWall,false)
+    geo.addGroup(start,pos.count-start,prev);obj(geo,[M.concrete,M.white,material('#fff',0,.95,{map:raw,bumpMap:raw,bumpScale:.003})],scene,0,0,hallWall,true)
   }
   function fence(){
     const cx=R.fenceOpeningX,h=R.fenceOpeningHeight,w=R.fenceOpeningWidth,z=R.fenceZ;
