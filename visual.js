@@ -759,7 +759,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       grain(g,w,h,6)
     })
   }
-  function server(p,S){
+  function server(p,S,seed){
     rounded(p,0,S.base+S.h/2,0,S.w,S.h,S.d,.015,material('#343835',.13,.9));
     const faces=[0,1,2].map(i=>{
       const map=faceMap(i);return material('#b9bcb5',.09,.87,{map,emissive:0x625f56,emissiveMap:map,emissiveIntensity:.20})
@@ -776,6 +776,21 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       for(let j=0;j<5;j++)box(p,-.18+j*.072,y,-z-.008,.055,.024,.007,black,false);
       for(let j=0;j<2;j++)box(p,.166+j*.04,y,-z-.009,.03,.038,.008,M.rubber,false)
     }
+    // Маленький служебный ЖК-дисплей в одном из серверных юнитов.
+    let display=null;
+    if(seed){
+      const y=S.base+.083+7*(S.h-.15)/15,z=S.d/2+.011;
+      rounded(p,.042,y,z+.006,.156,.041,.012,.004,black);
+      const label=canvasTexture(512,120,(g,w,h)=>{
+        g.fillStyle='#14221e';g.fillRect(0,0,w,h);
+        g.fillStyle='#728b79';g.font='26px monospace';g.fillText('SEED',20,32);
+        g.fillStyle='#a0b8a0';g.font='bold 62px monospace';g.fillText(seed,20,95);
+        g.fillStyle='rgba(0,0,0,.13)';for(let i=0;i<h;i+=4)g.fillRect(0,i,w,1);
+      });
+      const mat=new T.MeshBasicMaterial({map:label,color:0x929d91,toneMapped:false});
+      display=obj(new T.PlaneGeometry(.145,.034),mat,p,.042,y,z+.013,false);
+      excluded.add(display);
+    }
     for(const s of [-1,1]){
       for(let k=0;k<17;k++)for(const z of [-.18,.15])box(p,s*(S.w/2+.002),S.base+.31+.052*k,z,.004,.010,.22,M.iron,false);
       for(const z of [-.31,.31])for(const y of [.09,S.h-.09])cyl(p,s*(S.w/2+.002),S.base+y,z,.006,.004,steel).rotation.z=Math.PI/2
@@ -784,6 +799,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       const x=-.18+i%4*.068,y=S.base+.083+(i+4)*(S.h-.15)/15,z=-S.d/2-.025;
       tube(p,[[x,y,z],[x,y-.04,z-.057],[-.20+i*.008,y-.21,z-.085],[-.20+i*.007,S.base+.17,z-.07],[-.16+i*.012,S.base+.11,z-.025]],.004,i%3?M.rubber:M.iron)
     }
+    return display;
   }
   const on=new T.Color('#82a57a'),off=new T.Color('#425942');
   function indicators(time){

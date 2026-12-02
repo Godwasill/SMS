@@ -18,7 +18,8 @@ button{border:0;cursor:pointer}
 button.pill:hover,a.pill:hover{background:#3c3d3a}
 button:focus-visible,a:focus-visible{outline:2px solid #d5eca0;outline-offset:3px}
 svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
-#audioControls{position:absolute;right:var(--edge);top:var(--edge);pointer-events:auto}
+#audioControls{position:absolute;right:var(--edge);bottom:var(--edge);pointer-events:auto}
+#audioToggle{height:32px;min-height:32px;padding:0 12px;font:500 12px/13px Arial,sans-serif;background:#000;color:#fff;border:1px solid #000;box-shadow:none;white-space:nowrap}
 #audioControls:empty{display:none}
 #center{position:absolute;left:50%;bottom:var(--edge);transform:translateX(-50%);display:grid;justify-items:center;gap:8px}
 #action,#pause{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:max-content;min-width:0;height:32px;min-height:32px;padding:0 12px;gap:5px;white-space:nowrap;border-radius:999px;pointer-events:auto;font:500 12px/13px Arial,sans-serif;letter-spacing:0;box-shadow:none;color:#fff}
@@ -60,7 +61,8 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 </div>
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=3.4-procedural"></script>
+<script src="./visual.js?v=6"></script>
+<script src="./sound.js?v=6"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -84,7 +86,7 @@ const CONFIG = {
   curtain:{sideCover:.45,overlap:.16,height:3.5,parting:.135,sway:.072},
   camera:{fov:55,near:.025,far:24,stand:1.61,deskEye:1.21,sitEye:.88,lieEye:.17,
     proneEye:.25,radius:.195,spawn:{x:-.16,z:5.77,yaw:-.84,pitch:-.11},
-    walkSpeed:1.62,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
+    walkSpeed:1.62,fastSpeed:4.2,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,restSway:.0034,restYaw:.0068,restPitch:.0046,
     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49,standHintIdle:2.5},
   light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:1.55/3,hall:90,monitor:1.65,floodColor:0xffc36b,
@@ -365,7 +367,7 @@ for(const x of [-.48,.48])for(const z of [-.48,.48]){
   box(rack,x,S.base/2,z,.036,S.base,.036,M.steel);box(rack,x,.016,z,.096,.028,.096,M.iron)
 }
 box(rack,0,S.base-.028,0,1.00,.055,1.00,M.iron);
-visual.server(rack,S);
+const seedScreen=visual.server(rack,S,window.OSMSound?.seed);
 const places=C.places.map((spec,index)=>{
   const yaw=Math.atan2(S.x-spec.x,S.z-spec.z),g=node(spec.x,0,spec.z,yaw);
   const lying=spec.pose==='lying',len=lying?F.lyingLength:F.sittingLength,mid=len/2-F.headMargin,
@@ -450,11 +452,11 @@ function aim(p,target){return {...p,yaw:forwardYaw(p,target),pitch:Math.atan2(ta
 function state(next){
   player.state=next;
   if([s.DESK,s.SIT,s.LIE].includes(next))lastMouseMove=performance.now();
-  el('audioControls').hidden=![s.HALL,s.SIT,s.LIE].includes(next);
+  el('audioControls').hidden=![s.HALL,s.SIT,s.LIE,s.FLOOR,s.CRAWL].includes(next);
   AUDIO.setState(audioState(next),{visitor:next,place:selected?.index??null,side:originSide});
 }
 function audioState(v){
-  if(v===s.FLOOR)return 'threshold';if(v===s.CRAWL)return 'entering';
+  if(v===s.FLOOR)return originSide==='hall'?'hall':'threshold';if(v===s.CRAWL)return 'entering';
   if(v===s.HALL)return 'hall';if(v===s.SIT||v===s.LIE)return 'meditation';return 'silence'
 }
 function rect(x,z,w,d,angle=0){return {x,z,w,d,angle}}
@@ -616,7 +618,7 @@ function move(dt){
     tx=Math.sign(side*right+along*front)*V.sideSpeed
   }else{
     if(player.state!==s.ENTRY&&player.state!==s.HALL)return;
-    const speed=V.walkSpeed/Math.max(1,Math.hypot(side,along));
+    const speed=(keys.has('KeyQ')?V.fastSpeed:V.walkSpeed)/Math.max(1,Math.hypot(side,along));
     tx=(side*co-along*sn)*speed;tz=(-side*sn-along*co)*speed
   }
   const mix=blend(dt,side||along?V.startTime:V.stopTime);
@@ -625,9 +627,9 @@ function move(dt){
   const x=player.x+vx*dt,z=player.z+vz*dt;
   if(aisle){player.x=clamp(x,-half+V.radius,half-V.radius);return}
   const room=player.state===s.ENTRY?'entry':'hall';
-  if(canStand({x,z},room)){player.x=x;player.z=z;return}
-  if(canStand({x,z:player.z},room))player.x=x;else vx=0;
-  if(canStand({x:player.x,z},room))player.z=z;else vz=0
+  if(clearSegment(player,{x,z,y:player.y},room)){player.x=x;player.z=z;return}
+  if(clearSegment(player,{x,z:player.z,y:player.y},room))player.x=x;else vx=0;
+  if(clearSegment(player,{x:player.x,z,y:player.y},room))player.z=z;else vz=0
 }
 function eyeMotion(dt,travel,guided){
   let offset=0,side=0,restYaw=0,restPitch=0;
@@ -667,6 +669,23 @@ function look(dx,dy,factor){
 function facing(p){return distance(player,p)<.04?1:Math.cos(angleDiff(player.yaw,forwardYaw(player,p)))}
 const ray=new T.Raycaster(),screenCenter=new T.Vector2(0,0);
 function action(label,fn){return {label,fn}}
+function nearSeedScreen(){
+  if(!seedScreen||!window.OSMSound?.seed)return false;
+  const local=rack.worldToLocal(vec(player.x,player.y,player.z));
+  const target=seedScreen.getWorldPosition(vec(0,0,0));
+  return Math.abs(local.x)<.44&&local.z>.60&&local.z<1.12&&facing(target)>.55;
+}
+function copySeed(){
+  const seed=window.OSMSound?.seed;if(!seed)return;
+  const fallback=()=>{
+    const input=document.createElement('textarea');input.value=seed;input.style.cssText='position:fixed;left:-9999px;top:0';
+    document.body.appendChild(input);input.select();let ok=false;
+    try{ok=document.execCommand('copy')}catch{}finally{input.remove()}
+    flash(ok?'Seed скопирован: '+seed:'Seed: '+seed,3500);
+  };
+  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(seed).then(()=>flash('Seed скопирован: '+seed,2400),fallback);
+  else fallback();
+}
 function chooseAction(){
   if(motion||modal||!active)return null;
   switch(player.state){
@@ -687,6 +706,7 @@ function chooseAction(){
       if(distance(player,{x:meshX,z:R.fenceZ})<.82&&clearSegment(player,meshFace,'entry'))return action('Пролезть',()=>passMesh(true));
       return null}
     case s.HALL:{
+      if(nearSeedScreen())return action('Скопировать seed',copySeed);
       const gate=distance(player,hallLanding);
       if(gate<1.04&&facing({x:R.holeX,z:curtainZ})>.19)return action('Лечь',()=>lieAtOpening('hall'));
       let best=null,score=Infinity;
@@ -755,7 +775,7 @@ document.addEventListener('mousemove',e=>{
     look(e.movementX,e.movementY,dragMode?V.dragSpeed:V.mouseSpeed)
   }
 });
-const movementKeys=new Set(['KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
+const movementKeys=new Set(['KeyQ','KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 window.addEventListener('keydown',e=>{
   if(e.code==='Escape'){if(modal)closeSite();else stopControl();return}
   if(!active||modal||e.ctrlKey||e.metaKey||e.altKey)return;
@@ -809,10 +829,12 @@ const AUDIO={
     if(adapter?.setState)safeAudio(()=>adapter.setState(name,{...detail,previous}));
     window.dispatchEvent(new CustomEvent('osm:audio-state',{detail:{name,previous,...detail}}))
   },
+  setPassageProgress(value){if(adapter?.setPassageProgress)safeAudio(()=>adapter.setPassageProgress(value))},
   get controls(){return el('audioControls')},
   get state(){return audioName}
 };
 window.OSM=Object.freeze({audio:AUDIO,setConeAmplitude:visual.setConeAmplitude,get visitorState(){return player.state}});
+window.OSMSound?.connect(window.OSM);
 window.addEventListener('pointerdown',()=>AUDIO.activate(),true);
 window.addEventListener('keydown',e=>{if(!e.repeat)AUDIO.activate()},true);
 let dirty=true;
@@ -861,6 +883,10 @@ function draw(time){
   }
   const blind=player.state===s.CRAWL?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
   el('veil').style.opacity=String(blind);
+  if(player.state===s.CRAWL){
+    const progress=clamp((frontWall+.04-player.z)/(frontWall+.04-(curtainZ-.20)),0,1);
+    AUDIO.setPassageProgress(progress);
+  }
   const lightingChanged=updateLighting(dt);
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
   const view=[cam.position.x,cam.position.y,cam.position.z,cam.rotation.y,cam.rotation.x];
