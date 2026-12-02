@@ -20,11 +20,11 @@ button:focus-visible,a:focus-visible{outline:2px solid #d5eca0;outline-offset:3p
 svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
 #audioControls{position:absolute;right:var(--edge);top:var(--edge);pointer-events:auto}
 #audioControls:empty{display:none}
-#people{position:absolute;right:var(--edge);bottom:var(--edge);pointer-events:auto}
 #center{position:absolute;left:50%;bottom:var(--edge);transform:translateX(-50%);display:grid;justify-items:center;gap:8px}
-#action{pointer-events:auto}
-#pause{position:absolute;left:var(--edge);top:var(--edge);pointer-events:auto;background:#16181155;color:#fff9;padding:7px 11px;border-radius:999px;font-size:12px;letter-spacing:.01em;transition:background .2s,color .2s}#pause:hover,#pause:focus-visible{background:#292a28;color:#fff}
-#action kbd{font:600 13px Arial;background:#444641;border-radius:5px;padding:4px 7px}
+#action,#pause{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:108px;height:32px;min-height:32px;padding:1px 7px;gap:5px;border-radius:999px;pointer-events:auto;font:500 12px/13px Arial,sans-serif;letter-spacing:0;box-shadow:none;color:#fff}
+#pause{position:absolute;left:var(--edge);top:var(--edge);border:1px solid #fff;background:transparent}
+#action{background:#000;border:1px solid #000;white-space:normal}
+#action kbd{flex:none;font:600 11px/14px Arial,sans-serif;border:1px solid #777;border-radius:3px;padding:0 2px}
 #note{position:absolute;bottom:calc(var(--edge) + 56px);left:50%;transform:translateX(-50%);font-size:13px;text-align:center;color:white;text-shadow:0 1px 6px #000,0 0 12px #000;max-width:85vw}
 #veil{position:absolute;inset:0;background:#050505;opacity:0;pointer-events:none}
 #site{position:fixed;inset:0;background:#000b;display:grid;place-items:center;padding:0}
@@ -38,7 +38,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 #frameMsg{margin:24px;text-align:center;max-width:28em;line-height:1.5;color:#d4d5d1}
 #frameMsg a{margin-top:10px;text-decoration:none}
 #boot{position:absolute;inset:0;display:grid;place-items:center;background:#20221f;color:white;text-align:center;padding:24px}
-@media(max-width:700px){#people{padding:12px 15px;min-height:42px}#center{bottom:calc(var(--edge) + 57px)}#note{bottom:calc(var(--edge) + 109px)}.dialog header{padding-left:12px;gap:8px}.dialog header strong{font-size:13px}}
+@media(max-width:700px){.dialog header{padding-left:12px;gap:8px}.dialog header strong{font-size:13px}}
 </style>
 </head>
 <body>
@@ -53,14 +53,13 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
     <button id="action" class="pill" hidden><kbd>E</kbd><span></span></button>
   </div>
   <span id="note" role="status" hidden></span>
-  <button id="people" class="pill" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M16 4.6a2.7 2.7 0 0 1 0 5.1M17 13a5 5 0 0 1 4 5v2"/></svg><span>Показать людей</span></button>
 </div>
 <div id="site" role="dialog" aria-modal="true" aria-label="Сайт Общества сакральной машины" hidden>
   <div class="dialog"><header><strong>Общество сакральной машины</strong><a id="outside" target="_blank" rel="noopener noreferrer">В новой вкладке ↗</a><button id="close" aria-label="Закрыть сайт"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="frameWrap"></div></div>
 </div>
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=3.2"></script>
+<script src="./visual.js?v=3.3"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -72,23 +71,22 @@ const CONFIG = {
   rack:{x:-.04,z:-1.28,w:.62,d:.78,h:1.64,base:.83,subW:.79,subH:.63,subD:.82},
   // Расположение головы на каждом коврике. Положительный Z — ближе к входу.
   places:[
-    {x:-3.28,z:-4.06,pose:'lying',person:true}, {x:-2.00,z:-5.02,pose:'sitting',person:true},
-    {x:0,z:-5.26,pose:'lying',person:false}, {x:1.87,z:-5.02,pose:'sitting',person:false},
-    {x:3.28,z:-3.87,pose:'lying',person:true}, {x:3.43,z:-.63,pose:'lying',person:false},
-    {x:.55,z:1.60,pose:'sitting',person:true}, {x:-.56,z:1.60,pose:'sitting',person:false},
-    {x:-3.27,z:1.25,pose:'lying',person:false}, {x:-3.39,z:-1.67,pose:'lying',person:true}],
-  standing:{x:.14,z:5.30,angle:.85},
+    {x:-3.28,z:-4.06,pose:'lying'}, {x:-2.00,z:-5.02,pose:'sitting'},
+    {x:0,z:-5.26,pose:'lying'}, {x:1.87,z:-5.02,pose:'sitting'},
+    {x:3.28,z:-3.87,pose:'lying'}, {x:3.43,z:-.63,pose:'lying'},
+    {x:.55,z:1.60,pose:'sitting'}, {x:-.56,z:1.60,pose:'sitting'},
+    {x:-3.27,z:1.25,pose:'lying'}, {x:-3.39,z:-1.67,pose:'lying'}],
   fittings:{wirePitch:.115,wireRise:.157,wireRadius:.0039,wireWeave:.006,
     matWidth:.66,lyingLength:1.89,sittingLength:1.13,headMargin:.24,
     speakerRadius:.145,lyingSpeakerY:.77,sittingSpeakerY:1.84,
     posterX:.37,posterWidth:1.07,posterHeight:1.40,posterY:1.79},
   curtain:{sideCover:.45,overlap:.16,height:3.5,parting:.135,sway:.072},
-  camera:{fov:55,near:.025,far:24,stand:1.61,deskEye:1.17,sitEye:.88,lieEye:.17,
+  camera:{fov:55,near:.025,far:24,stand:1.61,deskEye:1.21,sitEye:.88,lieEye:.17,
     proneEye:.25,radius:.195,spawn:{x:-.16,z:5.77,yaw:-.84,pitch:-.11},
     walkSpeed:1.62,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,
     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49},
-  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,hallLevel:.25,entry:24,desk:2.35,hall:90,monitor:1.35,floodColor:0xffc36b,
+  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:2.35/3,hall:90,monitor:1.65,floodColor:0xffc36b,
     lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024},
   palette:{plaster:'#a5a99c',concrete:'#888a7c',floor:'#74766c',carpet:'#9b9b95',
     hall:'#ffffff',ceiling:'#bdbbb0',iron:'#444a43',wire:'#85897d',
@@ -100,8 +98,12 @@ const CONFIG = {
 // Координаты в метрах; angle и rotation — радианы. url: путь assets/... или HTTPS.
 // Пустая ссылка = процедурная заглушка. bin: координаты локальные относительно бака.
 const ASSETS = {
-  textures:{wall:'',floor:''}, // дополнительные карты краски и пола входного помещения
-  monitorImage:'', // изображение на экране
+  textures:{
+    wall:'',floor:'', // свои карты стен и пола
+    wallAtlas:window.createOSMVisual?.wallAtlas // встроенная окраска, четыре разные стены
+  },
+  monitorImage:'', // вписать изображение целиком в стекло экрана
+  screen:{x:-.095,y:.306,z:-.095,glassY:.016,glassZ:.131,w:.445,h:.306,angle:0}, // локально от центра столешницы
   posters:[
     {id:'corridorMain',url:'',x:.37,y:1.79,z:2.479,w:1.07,h:1.40,angle:0,rotation:0,opacity:1,style:0}, // коридор, большой плакат
     {id:'corridorLeft',url:'',x:-.63,y:1.55,z:2.480,w:.68,h:.90,angle:0,rotation:0,opacity:1,style:1}, // малый плакат в коридоре
@@ -137,7 +139,7 @@ const C=CONFIG, R=C.room, F=C.fittings, P=C.palette, V=C.camera, L=C.light, PI=M
 const canvas=el('scene'), renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
 renderer.setPixelRatio(Math.min(devicePixelRatio||1,L.pixelRatio));
 renderer.outputColorSpace=T.SRGBColorSpace;
-renderer.toneMapping=T.ACESFilmicToneMapping;renderer.toneMappingExposure=1.08;
+renderer.toneMapping=T.ACESFilmicToneMapping;
 renderer.shadowMap.enabled=true;
 renderer.shadowMap.type=T.PCFSoftShadowMap;
 renderer.shadowMap.autoUpdate=false;
@@ -183,8 +185,8 @@ const M={
   matBack:material('#373b36'),paper:material(P.paper),ink:material(P.ink),
   cloth:material('#0e100f',0,1,{side:T.DoubleSide}), cone:material('#454840',.13,.62),
   diode:new T.MeshBasicMaterial({color:P.accent}),lamp:new T.MeshBasicMaterial({color:'#fff3d3'}),
-  tube:new T.MeshBasicMaterial({color:'#fffdf5'})};
-const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,14,10),unitCylinder=new T.CylinderGeometry(1,1,1,12);
+  tube:new T.MeshBasicMaterial({color:new T.Color('#fffdf5').multiplyScalar(.15)})};
+const cube=new T.BoxGeometry(),unitCylinder=new T.CylinderGeometry(1,1,1,12);
 const geometries=new Map();
 function geometry(key,make){if(!geometries.has(key))geometries.set(key,make());return geometries.get(key)}
 function obj(geo,mat,p,x,y,z,cast=true){
@@ -192,7 +194,6 @@ function obj(geo,mat,p,x,y,z,cast=true){
 }
 function box(p,x,y,z,w,h,d,mat,cast=true){const m=obj(cube,mat,p,x,y,z,cast);m.scale.set(w,h,d);return m}
 function cyl(p,x,y,z,r,h,mat){const m=obj(unitCylinder,mat,p,x,y,z);m.scale.set(r,h,r);return m}
-function ell(p,x,y,z,rx,ry,rz,mat){const m=obj(ball,mat,p,x,y,z);m.scale.set(rx,ry,rz);return m}
 const up=vec(0,1,0);
 function bar(p,a,b,r,mat){
   const d=vec(b[0]-a[0],b[1]-a[1],b[2]-a[2]);const m=cyl(p,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,d.length(),mat);
@@ -232,25 +233,39 @@ const loader=new T.TextureLoader();
 function loadAsset(url,apply){if(!url)return;loader.load(url,t=>{t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());apply(t);assetDirty=true},undefined,()=>console.warn('Не загружено изображение:',url))}
 const prints=['wave','signal','type'].map(k=>material('#fff',0,.94,{map:printTexture(k)}));
 function tagTexture(spec,source){
-  return canvasTexture(768,300,(g,w,h)=>{
-    if(source){
-      const ratio=Math.min(spec.w/source.width,spec.h/source.height);
-      const dw=source.width*ratio*w/spec.w,dh=source.height*ratio*h/spec.h;
-      g.drawImage(source,(w-dw)/2,(h-dh)/2,dw,dh)
-    }else visual.tag(g,w,h,spec);
-    // Убираем участки красочного слоя: через них видна исходная стена.
-    g.globalCompositeOperation='destination-out';
-    let n=Array.from(spec.id).reduce((a,c)=>a+c.charCodeAt(0),19);const rnd=()=>{n=(1664525*n+1013904223)>>>0;return n/4294967296};
-    for(let i=0;i<Math.round(spec.cover*14);i++){g.fillStyle=`rgba(0,0,0,${.55+rnd()*.45})`;g.fillRect(rnd()*w,rnd()*h,w*(.10+rnd()*.31),h*(.12+rnd()*.45))}
-    for(let i=0;i<600;i++){g.fillStyle='rgba(0,0,0,.5)';g.fillRect(rnd()*w,rnd()*h,1+rnd()*4,1+rnd()*3)}
-    g.globalCompositeOperation='source-over';
+  const aspect=source?source.width/source.height:spec.w/spec.h;
+  const longest=source?Math.min(2048,Math.max(source.width,source.height)):768;
+  const width=Math.max(1,Math.round(longest*Math.min(1,aspect)));
+  const height=Math.max(1,Math.round(longest*Math.min(1,1/aspect)));
+  return canvasTexture(width,height,(g,w,h)=>{
+    if(source)g.drawImage(source,0,0,w,h);else visual.tag(g,w,h,spec);
+    if(!(spec.cover>0))return;
+    // Стираем фрагменты краски из исходного альфа-канала. Прозрачные пиксели остаются прозрачными.
+    let n=Array.from(spec.id).reduce((a,c)=>a+c.charCodeAt(0),19);
+    const rnd=()=>{n=(Math.imul(1664525,n)+1013904223)>>>0;return n/4294967296};
+    g.save();g.globalCompositeOperation='destination-out';g.scale(w,h);
+    for(let i=0;i<Math.ceil(spec.cover*9);i++){
+      const x=rnd()*.86-.03,y=rnd()*.7,dx=.12+rnd()*.28,dy=.12+rnd()*.27;
+      g.fillStyle='rgba(0,0,0,'+(.55+rnd()*.4)+')';g.beginPath();g.moveTo(x,y);
+      for(let j=0;j<=12;j++)g.lineTo(x+dx*j/12,y+(rnd()-.5)*.045);
+      for(let j=12;j>=0;j--)g.lineTo(x+dx*j/12,y+dy+(rnd()-.5)*.05);
+      g.fill()
+    }
+    for(let i=0;i<Math.ceil(900*spec.cover);i++){
+      g.fillStyle='rgba(0,0,0,.45)';g.fillRect(rnd(),rnd(),.001+rnd()*.004,.001+rnd()*.007)
+    }
+    g.restore()
   })
 }
 function graffiti(spec,parent){
   const mat=material('#fff',0,.98,{map:tagTexture(spec),transparent:true,opacity:spec.opacity,depthWrite:false,polygonOffset:true,polygonOffsetFactor:-2});
   const group=node(spec.x,spec.y,spec.z,spec.angle,parent);group.rotation.z=spec.rotation;
-  wallPanel(group,0,0,0,spec.w,spec.h,0,mat);
-  loadAsset(spec.url,t=>{const old=mat.map;mat.map=tagTexture(spec,t.image);old.dispose();t.dispose();mat.needsUpdate=true});
+  const panel=wallPanel(group,0,0,0,spec.w,spec.h,0,mat);
+  loadAsset(spec.url,t=>{
+    const image=t.image,fit=Math.min(spec.w/image.width,spec.h/image.height);
+    panel.scale.set(image.width*fit,image.height*fit,1);
+    const old=mat.map;mat.map=tagTexture(spec,image);old.dispose();t.dispose();mat.needsUpdate=true
+  });
 }
 
 box(scene,0,-.06,(end+hallWall)/2,R.width,.12,end-hallWall,M.floor,false);
@@ -321,7 +336,7 @@ ASSETS.graffiti.filter(g=>g.parent==='bin').forEach(g=>graffiti(g,bin));
 const desk=node(D.x,0,D.z,D.angle);
 function deskAt(x,z){return {x:D.x+Math.cos(D.angle)*x+Math.sin(D.angle)*z,z:D.z-Math.sin(D.angle)*x+Math.cos(D.angle)*z}}
 function localAt(o,x,z){return {x:o.x+Math.cos(o.angle)*x+Math.sin(o.angle)*z,z:o.z-Math.sin(o.angle)*x+Math.cos(o.angle)*z}}
-const monX=-.095,monZ=-.095,monY=D.h+.306,chairZ=.80;
+const screen=ASSETS.screen,monX=screen.x,monZ=screen.z,monY=D.h+screen.y,chairZ=.80;
 visual.workstation(desk,D,monX,monY,monZ,chairZ);
 const crt=canvasTexture(640,440,(g,w,h)=>{
   g.fillStyle='#252e22';g.fillRect(0,0,w,h);g.fillStyle='#c2de9a';g.strokeStyle='#b0c98e';
@@ -331,13 +346,13 @@ const crt=canvasTexture(640,440,(g,w,h)=>{
   g.font='21px monospace';g.fillText('sacred-machine-society.org',27,401);
   g.fillStyle='rgba(12,18,12,.18)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1)
 });
-const monitor=wallPanel(desk,monX,monY+.016,monZ+.131,.445,.306,0,new T.MeshBasicMaterial({map:crt}));
+const monitor=wallPanel(desk,monX,monY+screen.glassY,monZ+screen.glassZ,screen.w,screen.h,screen.angle,new T.MeshBasicMaterial({map:crt}));
 loadAsset(ASSETS.monitorImage,t=>{
-  const image=t.image,aspect=.445/.306;
+  const image=t.image,aspect=screen.w/screen.h;
   monitor.material.map=canvasTexture(768,Math.round(768/aspect),(g,w,h)=>{
     const scale=Math.min(w/image.width,h/image.height),dw=image.width*scale,dh=image.height*scale;
     g.fillStyle='#172019';g.fillRect(0,0,w,h);g.drawImage(image,(w-dw)/2,(h-dh)/2,dw,dh)
-  });t.dispose();monitor.material.needsUpdate=true
+  });crt.dispose();t.dispose();monitor.material.needsUpdate=true
 });
 visual.debris();
 // Сервер стоит на собственной раме. Между рамой и корпусом сабвуфера есть зазор.
@@ -351,31 +366,6 @@ for(const x of [-.48,.48])for(const z of [-.48,.48]){
 }
 box(rack,0,S.base-.028,0,1.00,.055,1.00,M.iron);
 visual.server(rack,S);
-const coat=material('#575c54'),pants=material('#40453f'),skin=material('#afa593'),bootMat=material('#363a35');
-const audience=[];
-function mannequin(p,pose){
-  const g=node(0,0,0,0,p),body=node(0,0,0,0,g);
-  const standing=pose==='standing',lying=pose==='lying';
-  // Локальный нос направлен к +Z. Опорная точка лежащего — под головой.
-  if(lying){body.position.set(0,.16,.02);body.rotation.x=-PI/2}
-  const head=lying?0:standing?1.58:.86,shoulder=head-.22,hip=head-.67;
-  cyl(body,0,head-.144,0,.048,.105,skin);
-  ell(body,0,head-.012,.084,.027,.031,.030,skin);
-  ell(body,0,head,0,.092,.123,.095,skin);ell(body,0,head+.055,-.018,.096,.078,.092,pants);
-  ell(body,0,(shoulder+hip)/2,0,.179,.257,.106,coat);ell(body,0,hip-.005,0,.158,.125,.10,pants);
-  for(const s of [-1,1]){
-    const k=standing||lying?[s*.097,hip-.42,.022]:[s*.205,.22,.303];
-    const foot=standing||lying?[s*.11,hip-.81,.046]:[s*.07,.104,.42];
-    bar(body,[s*.088,hip,0],k,.070,pants);bar(body,k,foot,.056,pants);
-    ell(body,foot[0],foot[1]-.010,foot[2]+.048,.065,.051,.107,bootMat);
-    const elbow=[s*.221,shoulder-.22,.019],hand=[s*.209,shoulder-.425,standing||lying?.044:.17];
-    bar(body,[s*.133,shoulder,0],elbow,.052,coat);bar(body,elbow,hand,.043,coat);
-    ell(body,hand[0],hand[1]-.026,hand[2],.040,.057,.035,skin)
-  }
-  return g
-}
-const standingGroup=node(C.standing.x,0,C.standing.z,C.standing.angle);
-mannequin(standingGroup,'standing');audience.push({root:standingGroup,entry:true});
 const places=C.places.map((spec,index)=>{
   const yaw=Math.atan2(S.x-spec.x,S.z-spec.z),g=node(spec.x,0,spec.z,yaw);
   const lying=spec.pose==='lying',len=lying?F.lyingLength:F.sittingLength,mid=len/2-F.headMargin,
@@ -384,9 +374,7 @@ const places=C.places.map((spec,index)=>{
   box(g,0,.014,mid,F.matWidth,.024,len,M.mat);
   for(const off of [-1,1])box(g,0,.027,mid+off*(len/2-.045),F.matWidth-.038,.002,.007,M.matBack,false);
   visual.driver(g,index,spY);
-  const place={...spec,index,yaw,len,mid,root:g,spY,occupied:false};
-  if(spec.person){const human=node(0,.03,0,0,g);mannequin(human,spec.pose);audience.push({root:human,place})}
-  return place
+  return {...spec,index,yaw,len,mid,spY}
 });
 for(const x of [-.48,.48]){
   const z=S.z-.04,h=R.height-.15;
@@ -417,7 +405,7 @@ function spot(from,to,color,intensity,angle,dist,shadow){
 spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,1.02,9,true);
 spot([S.x-.32,R.height-.21,S.z+.97],[S.x,.1,S.z],L.hallColor,L.hall*L.hallLevel*.60,1.24,14,true);
 spot([S.x+.63,R.height-.23,S.z-.91],[S.x,.35,S.z+.14],L.hallColor,L.hall*L.hallLevel*.35,1.34,13,false);
-// Пакетирование одинаковых неподвижных деталей. Модели людей можно включать независимо.
+// Пакетирование одинаковых неподвижных деталей.
 function batch(root,skip){
   root.updateWorldMatrix(true,true);const inverse=root.matrixWorld.clone().invert(),groups=new Map();
   function collect(o){
@@ -436,9 +424,7 @@ function batch(root,skip){
     mesh.castShadow=a.castShadow;mesh.receiveShadow=true;mesh.computeBoundingSphere();root.add(mesh)
   }
 }
-const humanRoots=new Set(audience.map(a=>a.root));
-for(const a of audience){batch(a.root,new Set());a.root.visible=false}
-batch(scene,new Set([...humanRoots,...visual.excluded]));
+batch(scene,visual.excluded);
 renderer.shadowMap.needsUpdate=true;
 // ────────────────── BLOCK 02 — INTERACTION ──────────────────
 const STATES=Object.freeze({
@@ -447,7 +433,7 @@ const STATES=Object.freeze({
   LIE:'meditation-lying'
 });
 const s=STATES,player={state:s.ENTRY,x:V.spawn.x,y:V.stand,z:V.spawn.z,yaw:V.spawn.yaw,pitch:V.spawn.pitch};
-let motion=null,active=false,started=false,dragMode=false,dragId=null,modal=false,peopleOn=false,
+let motion=null,active=false,started=false,dragMode=false,dragId=null,modal=false,
   selected=null,returnPoint=null,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
 const keys=new Set(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
@@ -468,12 +454,6 @@ const entrySolids=[rect(B.x,B.z,B.w+.07,B.d+.06,B.angle),rect(D.x,D.z,D.w,D.d,D.
   {...deskAt(0,chairZ),w:.46,d:.47,angle:D.angle}];
 const rackSolid=rect(S.x,S.z,1.03,1.03,.02);
 const curtainSolid=rect(R.holeX,(curtainZ+hallWall)/2,curtainWidth+.03,hallWall-curtainZ+.11);
-function humanSolid(a){
-  if(a.entry)return rect(C.standing.x,C.standing.z,.48,.35,C.standing.angle);
-  const p=a.place,len=p.pose==='lying'?1.73:.74,offset=p.pose==='lying'?.74:.20;
-  return rect(p.x+Math.sin(p.yaw)*offset,p.z+Math.cos(p.yaw)*offset,p.pose==='lying'?.50:.52,len,p.yaw)
-}
-for(const a of audience)a.solid=humanSolid(a);
 function rectDistance(p,r){
   const dx=p.x-r.x,dz=p.z-r.z,co=Math.cos(r.angle),si=Math.sin(r.angle);
   return Math.hypot(Math.max(0,Math.abs(dx*co-dz*si)-r.w/2),Math.max(0,Math.abs(dx*si+dz*co)-r.d/2))
@@ -487,32 +467,7 @@ function canStand(p,room){
   if(p.x<b.xmin||p.x>b.xmax||p.z<b.zmin||p.z>b.zmax)return false;
   if(room==='hall'&&visual.blocksVisitor(p.x,p.z,p.y??V.stand))return false;
   const solids=room==='entry'?entrySolids:[rackSolid,curtainSolid];
-  if(solids.some(r=>rectDistance(p,r)<V.radius))return false;
-  return !audience.some(a=>a.root.visible&&!!a.entry===(room==='entry')&&rectDistance(p,a.solid)<V.radius)
-}
-function reservedForPlayer(solid){
-  if(selected&&returnPoint&&rectDistance(returnPoint,solid)<=V.radius+.04)return true;
-  if(!motion)return false;
-  let start=player;
-  for(let i=motion.index;i<motion.frames.length;i++){
-    const stop=motion.frames[i],n=Math.max(1,Math.ceil(distance(start,stop)/.12));
-    for(let j=1;j<=n;j++){
-      const p={x:lerp(start.x,stop.x,j/n),z:lerp(start.z,stop.z,j/n)};
-      if(rectDistance(p,solid)<=V.radius+.06)return true
-    }
-    start=stop
-  }
-  return false
-}
-function refreshPeople(){
-  let changed=false;
-  for(const a of audience){
-    // Не включаем фигуру поверх пользователя. Когда место освободится, она появится.
-    const show=peopleOn&&!(a.place&&selected===a.place)&&rectDistance(player,a.solid)>V.radius+.035&&!reservedForPlayer(a.solid);
-    if(a.root.visible!==show){a.root.visible=show;changed=true}
-    if(a.place)a.place.occupied=show
-  }
-  if(changed)renderer.shadowMap.needsUpdate=true
+  return solids.every(r=>rectDistance(p,r)>=V.radius)
 }
 function clearSegment(a,b,room){
   const ay=a.y??V.stand,by=b.y??V.stand;
@@ -607,7 +562,6 @@ function underWall(){
 }
 function localPlace(p,x,z){return localAt({x:p.x,z:p.z,angle:p.yaw},x,z)}
 function takePlace(p){
-  if(p.occupied)return;
   const lying=p.pose==='lying',y=lying?V.lieEye:V.sitEye,yaw=forwardYaw(p,S);
   const rest=eyeAt(p,y,yaw,lying?1.50:1.43);
   // Сначала опустить голову сбоку, затем переместить её под динамик.
@@ -621,7 +575,7 @@ function takePlace(p){
 function leavePlace(){
   const side=eyeAt(returnPoint,player.y,headCenter,.29),stand=eyeAt(returnPoint,V.stand,headCenter,-.12);
   if(!clearSegment(player,side,'hall')||!clearSegment(side,stand,'hall')){flash('Проход занят');return}
-  run([keyframe(side,.6),keyframe(stand,.74)],s.HALL,null,()=>{selected=null;refreshPeople()})
+  run([keyframe(side,.6),keyframe(stand,.74)],s.HALL,null,()=>{selected=null})
 }
 function tickMotion(dt){
   const m=motion,a=m.frames[m.index-1],b=m.frames[m.index];m.elapsed+=dt;
@@ -630,7 +584,7 @@ function tickMotion(dt){
   player.yaw=a.yaw+angleDiff(b.yaw,a.yaw)*u;
   if(t>=1){
     if(m.index<m.frames.length-1){m.index++;m.elapsed=0}
-    else{motion=null;if(m.done)m.done();state(m.next);refreshPeople()}
+    else{motion=null;if(m.done)m.done();state(m.next)}
   }
 }
 const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -720,7 +674,6 @@ function chooseAction(){
       if(gate<1.04&&facing({x:R.holeX,z:curtainZ})>.19)return action('Лечь',()=>lieAtOpening('hall'));
       let best=null,score=Infinity;
       for(const p of places){
-        if(p.occupied)continue;
         const center=localPlace(p,0,p.mid),d=rectDistance(player,rect(center.x,center.z,F.matWidth,p.len,p.yaw)),dot=facing(center);
         if(d>.72||(d>.22&&dot<.16))continue;
         const rank=d+.32*(1-dot)+distance(player,p)*.05;
@@ -738,7 +691,6 @@ function updateUI(){
   el('pause').title=active?'Пауза — Esc':'Клик — продолжить осмотр';
   el('action').hidden=!current||!active||modal;
   if(current)el('action').querySelector('span').textContent=current.label;
-  el('people').hidden=modal;
 }
 function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch,player.yaw,0,'YXZ');cam.updateMatrixWorld()}
 function invoke(){if(!active||motion||modal)return;syncCamera();const a=chooseAction();if(a)a.fn()}
@@ -789,10 +741,6 @@ window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',stopControl);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopControl()});
 el('action').addEventListener('click',invoke);
-el('people').addEventListener('click',()=>{
-  peopleOn=!peopleOn;refreshPeople();el('people').setAttribute('aria-pressed',String(peopleOn));
-  el('people').querySelector('span').textContent=peopleOn?'Скрыть людей':'Показать людей'
-});
 el('outside').href=ASSETS.site;
 function openSite(){
   if(modal)return;modal=true;stopControl();el('ui').inert=true;
@@ -859,12 +807,13 @@ function draw(time){
     eyeMotion(dt,Math.hypot(player.x-x,player.z-z),guided);
     clothChanged=swayCurtain(dt)
   }
-  if(peopleOn&&!motion)refreshPeople();
   syncCamera();
   if(!modal){current=chooseAction();const label=current?.label??null;if(label!==priorLabel){priorLabel=label;updateUI()}}
   const blind=player.state===s.CRAWL?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
   el('veil').style.opacity=String(blind);
-  ambient.intensity=L.hemisphere*lerp(L.hallLevel,1,T.MathUtils.smoothstep(player.z,curtainZ-.09,curtainZ+.09));
+  const entryMix=T.MathUtils.smoothstep(player.z,curtainZ-.09,curtainZ+.09);
+  ambient.intensity=L.hemisphere*lerp(L.hallLevel,1,entryMix);
+  renderer.toneMappingExposure=1.08*lerp(L.hallExposure,1,entryMix);
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
   const view=[cam.position.x,cam.position.y,cam.position.z,player.yaw,player.pitch];
   if(!document.hidden&&!modal&&(ledChanged||clothChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||view.some((v,i)=>v!==lastView[i]))){
