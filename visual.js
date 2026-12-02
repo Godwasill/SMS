@@ -2,6 +2,7 @@
 // Визуальный слой ОСМ. Получает объекты сцены v3 и её единый ASSETS.
 window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTexture,material,node,obj,box,bar,cyl,contact,loadAsset,geometry,prints,frontWall,hallWall,aisleZ,invalidate}){
   const R=C.room,F=C.fittings,half=R.width/2,TAU=2*Math.PI,excluded=new Set(),cones=[],lamps=[];
+  let subCone=null;
   let seed=C.randomSeed+202;
   function rnd(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
   const range=(a,b)=>a+(b-a)*rnd(),pick=a=>a[Math.floor(rnd()*a.length)];
@@ -673,8 +674,9 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
   }
   function subwoofer(parent){
     // Мембрана утоплена относительно фланца, вся лицевая поверхность открыта перед панелью.
-    lathe(parent,'sub-paper',[[.062,.014],[.087,.012],[.124,.021],[.161,.032],[.194,.040],[.207,.044]],paper,true);
-    lathe(parent,'sub-cap',[[0,.038],[.026,.036],[.047,.027],[.062,.014]],cap,true);
+    subCone=node(0,0,0,0,parent);excluded.add(subCone);
+    lathe(subCone,'sub-paper',[[.062,.014],[.087,.012],[.124,.021],[.161,.032],[.194,.040],[.207,.044]],paper,true);
+    lathe(subCone,'sub-cap',[[0,.038],[.026,.036],[.047,.027],[.062,.014]],cap,true);
     lathe(parent,'sub-roll',[[.205,.044],[.210,.050],[.219,.056],[.227,.055],[.234,.048],[.238,.039]],rubber,true);
     lathe(parent,'sub-frame',[[.233,.038],[.239,.041],[.252,.041],[.255,.036],[.255,.004],[.249,0]],basket);
     for(let j=0;j<8;j++){
@@ -735,8 +737,10 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     return false
   }
   function setConeAmplitude(i,sample){
-    const item=cones[i];if(!item||!Number.isFinite(sample))return;
-    const y=T.MathUtils.clamp(sample,-1,1)*.00065/item.k;
+    if(!Number.isFinite(sample))return;
+    if(i===-1){if(subCone){const y=T.MathUtils.clamp(sample,-1,1)*.0035;if(y!==subCone.position.y){subCone.position.y=y;invalidate()}}return}
+    const item=cones[i];if(!item)return;
+    const y=T.MathUtils.clamp(sample,-1,1)*.0018/item.k;
     if(y!==item.cone.position.y){item.cone.position.y=y;invalidate()}
   }
   function faceMap(kind){

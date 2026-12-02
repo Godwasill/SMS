@@ -19,7 +19,14 @@ button.pill:hover,a.pill:hover{background:#3c3d3a}
 button:focus-visible,a:focus-visible{outline:2px solid #d5eca0;outline-offset:3px}
 svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
 #audioControls{position:absolute;right:var(--edge);bottom:var(--edge);pointer-events:auto}
-#audioToggle{height:32px;min-height:32px;padding:0 12px;font:500 12px/13px Arial,sans-serif;background:#000;color:#fff;border:1px solid #000;box-shadow:none;white-space:nowrap}
+.volumeWrap{position:relative;width:194px;height:32px;display:flex;align-items:center;justify-content:center;pointer-events:auto}
+.volumeZero{position:absolute;left:0;width:19px;height:10px;border:2px solid #fff;border-radius:20px;pointer-events:none}
+#audioVolume{appearance:none;-webkit-appearance:none;margin:0 0 0 19px;width:175px;height:28px;cursor:pointer;background:transparent;outline:none;touch-action:none}
+#audioVolume::-webkit-slider-runnable-track{height:2px;background:#fff;border-radius:2px}
+#audioVolume::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:20px;height:10px;border:0;background:#fff;border-radius:20px;margin-top:-4px}
+#audioVolume::-moz-range-track{height:2px;background:#fff;border-radius:2px}
+#audioVolume::-moz-range-thumb{width:20px;height:10px;border:0;background:#fff;border-radius:20px}
+#audioVolume:focus-visible{outline:1px dotted #fff;outline-offset:4px}
 #audioControls:empty{display:none}
 #center{position:absolute;left:50%;bottom:var(--edge);transform:translateX(-50%);display:grid;justify-items:center;gap:8px}
 #action,#pause{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:max-content;min-width:0;height:32px;min-height:32px;padding:0 12px;gap:5px;white-space:nowrap;border-radius:999px;pointer-events:auto;font:500 12px/13px Arial,sans-serif;letter-spacing:0;box-shadow:none;color:#fff}
@@ -29,18 +36,16 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 #action kbd{flex:none;font:600 11px/14px Arial,sans-serif;border:1px solid #777;border-radius:3px;padding:0 2px}
 #note{position:absolute;bottom:calc(var(--edge) + 56px);left:50%;transform:translateX(-50%);font-size:13px;text-align:center;color:white;text-shadow:0 1px 6px #000,0 0 12px #000;max-width:85vw}
 #veil{position:absolute;inset:0;background:#050505;opacity:0;pointer-events:none}
-#site{position:fixed;inset:0;background:#000b;display:grid;place-items:center;padding:0}
-.dialog{width:80vw;max-width:80vw;height:80vh;height:80dvh;max-height:80dvh;display:flex;flex-direction:column;background:#181918;border-radius:18px;overflow:hidden;color:white;box-shadow:0 20px 80px #0007}
-.dialog header{display:flex;align-items:center;gap:12px;min-height:56px;padding:8px 10px 8px 20px}
-.dialog header strong{font-size:15px;font-weight:500}
-#outside{margin-left:auto;font-size:14px;color:#ddd;text-underline-offset:3px}
-#close{border-radius:50%;background:#343532;color:#fff;width:46px;height:46px;display:grid;place-items:center;flex:none}
+#site{position:fixed;inset:0;background:#0005;display:grid;place-items:center;padding:0}
+.dialog{width:80vw;max-width:80vw;height:80vh;height:80dvh;max-height:80dvh;position:relative;display:flex;flex-direction:column;background:#181918;border-radius:12px;overflow:hidden;color:white;box-shadow:0 20px 80px #0007}
+#close{position:absolute;z-index:2;right:10px;top:10px;border-radius:50%;background:#151515d9;border:1px solid #ffffff55;color:#fff;width:32px;height:32px;display:grid;place-items:center;flex:none;box-shadow:none}
+#close svg{width:15px;height:15px}
 #frameWrap{flex:1;min-height:0;display:grid;place-items:center;background:#20211f}
 #frameWrap iframe{width:100%;height:100%;border:0;background:white}
 #frameMsg{margin:24px;text-align:center;max-width:28em;line-height:1.5;color:#d4d5d1}
 #frameMsg a{margin-top:10px;text-decoration:none}
 #boot{position:absolute;inset:0;display:grid;place-items:center;background:#20221f;color:white;text-align:center;padding:24px}
-@media(max-width:700px){.dialog header{padding-left:12px;gap:8px}.dialog header strong{font-size:13px}}
+
 </style>
 </head>
 <body>
@@ -57,12 +62,12 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
   <span id="note" role="status" hidden></span>
 </div>
 <div id="site" role="dialog" aria-modal="true" aria-label="Сайт Общества сакральной машины" hidden>
-  <div class="dialog"><header><strong>Общество сакральной машины</strong><a id="outside" target="_blank" rel="noopener noreferrer">В новой вкладке ↗</a><button id="close" aria-label="Закрыть сайт"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></header><div id="frameWrap"></div></div>
+  <div class="dialog"><div id="frameWrap"></div><button id="close" aria-label="Закрыть сайт"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
 </div>
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=6"></script>
-<script src="./sound.js?v=6"></script>
+<script src="./visual.js?v=7"></script>
+<script src="./sound.js?v=7"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -128,10 +133,7 @@ const ASSETS = {
     {id:'binRear',url:'',parent:'bin',x:.15,y:.65,z:-.494,w:.86,h:.34,angle:Math.PI,rotation:.08,opacity:.7,cover:.15} // обратная сторона бака
   ],
   three:'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
-  site:'https://sacred-machine-society.org',
-  // При SAMEORIGIN браузер покажет отказ во вложенном окне с другого домена.
-  // Если владелец сайта разрешит встраивание, переключи значение на false.
-  siteRequiresSameOrigin:true
+  site:'https://sacred-machine-society.org/'
 };
 const el=id=>document.getElementById(id);
 async function start(){
@@ -449,11 +451,11 @@ const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 function forwardYaw(a,b){return Math.atan2(-(b.x-a.x),-(b.z-a.z))}
 function eyeAt(p,y=V.stand,yaw=player.yaw,pitch=player.pitch){return {x:p.x,y,z:p.z,yaw,pitch}}
 function aim(p,target){return {...p,yaw:forwardYaw(p,target),pitch:Math.atan2(target.y-p.y,Math.max(.0001,distance(p,target)))}}
-function state(next){
+function state(next,transitOnly=false){
   player.state=next;
   if([s.DESK,s.SIT,s.LIE].includes(next))lastMouseMove=performance.now();
-  el('audioControls').hidden=![s.HALL,s.SIT,s.LIE,s.FLOOR,s.CRAWL].includes(next);
-  AUDIO.setState(audioState(next),{visitor:next,place:selected?.index??null,side:originSide});
+  if(!transitOnly)AUDIO.setState(audioState(next),{visitor:next,place:selected?.index??null,side:originSide});
+  updateUI();
 }
 function audioState(v){
   if(v===s.FLOOR)return originSide==='hall'?'hall':'threshold';if(v===s.CRAWL)return 'entering';
@@ -521,8 +523,9 @@ const throat={x:R.holeX,z:aisleZ},hallLanding={x:R.holeX,z:curtainZ-.44};
 const duration=(a,b)=>Math.max(.16,distance(a,b)/V.guideSpeed);
 function keyframe(p,seconds){return {...p,seconds}}
 function run(frames,next,transit=null,done=null){
-  resetInput();keys.clear();if(transit)state(transit);
-  motion={frames:[{...player},...frames],index:1,elapsed:0,next,done};
+  resetInput();keys.clear();if(transit)state(transit,true);
+  motion={frames:[{...player},...frames],index:1,elapsed:0,next,done,total:frames.reduce((a,f)=>a+f.seconds,0),progressTime:0};
+  AUDIO.beginTransition(audioState(next));
   current=null;updateUI()
 }
 function walkFrames(path){let last=player;return path.map(p=>{const f=keyframe(eyeAt(p),duration(last,p));last=p;return f})}
@@ -588,10 +591,12 @@ function leavePlace(){
   run([keyframe(side,.6),keyframe(stand,.74)],s.HALL,null,()=>{selected=null})
 }
 function tickMotion(dt){
-  const m=motion,a=m.frames[m.index-1],b=m.frames[m.index];m.elapsed+=dt;
+  const m=motion,a=m.frames[m.index-1],b=m.frames[m.index];const advance=Math.min(dt,b.seconds-m.elapsed);m.elapsed+=advance;m.progressTime+=advance;
   const t=Math.min(1,m.elapsed/b.seconds),u=t*t*(3-2*t);
   for(const prop of ['x','y','z','pitch'])player[prop]=lerp(a[prop],b[prop],u);
   player.yaw=a.yaw+angleDiff(b.yaw,a.yaw)*u;
+  const progress=m.total?clamp((m.progressTime-m.elapsed+u*b.seconds)/m.total,0,1):1;
+  AUDIO.setMotionProgress(progress);
   if(t>=1){
     if(m.index<m.frames.length-1){m.index++;m.elapsed=0}
     else{motion=null;if(m.done)m.done();state(m.next)}
@@ -721,14 +726,17 @@ function chooseAction(){
   }
 }
 let noteTimer=null;
-function flash(message,ms=2800){el('note').textContent=message;el('note').hidden=false;clearTimeout(noteTimer);noteTimer=setTimeout(()=>el('note').hidden=true,ms)}
+function flash(message,ms=2800){if(meditationView())return;el('note').textContent=message;el('note').hidden=false;clearTimeout(noteTimer);noteTimer=setTimeout(()=>el('note').hidden=true,ms)}
 // Скрывается только подсказка, а не само действие на E.
+function meditationView(){return [s.SIT,s.LIE].includes(player.state)||(motion&&[s.SIT,s.LIE].includes(motion.next));}
 function actionVisible(now=performance.now()){
-  if(!current||!active||modal)return false;
+  if(!current||!active||modal||meditationView())return false;
   return current.label!=='Встать'||now-lastMouseMove<V.standHintIdle*1000;
 }
 function updateUI(){
-  el('pause').hidden=modal;
+  el('pause').hidden=modal||meditationView();
+  el('audioControls').hidden=modal||!!motion||![s.SIT,s.LIE].includes(player.state);
+  if(meditationView())el('note').hidden=true;
   el('pause').textContent='Пауза — esc';
   el('pause').title=active?'Пауза — Esc':'Клик — продолжить осмотр';
   el('action').hidden=!actionVisible();
@@ -778,6 +786,7 @@ document.addEventListener('mousemove',e=>{
 const movementKeys=new Set(['KeyQ','KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 window.addEventListener('keydown',e=>{
   if(e.code==='Escape'){if(modal)closeSite();else stopControl();return}
+  if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&e.code==='KeyE'&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();leavePlace();engage();return}
   if(!active||modal||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)invoke();return}
   if(movementKeys.has(e.code)){e.preventDefault();if(!motion)keys.add(e.code)}
@@ -786,21 +795,15 @@ window.addEventListener('keyup',e=>keys.delete(e.code));
 window.addEventListener('blur',stopControl);
 document.addEventListener('visibilitychange',()=>{if(document.hidden)stopControl()});
 el('action').addEventListener('click',invoke);
-el('outside').href=ASSETS.site;
+// При захваченной мыши можно регулировать громкость колесом; Esc освобождает курсор для слайдера.
+canvas.addEventListener('wheel',e=>{if(![s.SIT,s.LIE].includes(player.state)||motion||modal)return;const v=el('audioVolume');if(!v)return;e.preventDefault();v.value=String(clamp(Number(v.value)-Math.sign(e.deltaY)*3,0,100));v.dispatchEvent(new Event('input',{bubbles:true}))},{passive:false});
 function openSite(){
   if(modal)return;modal=true;stopControl();el('ui').inert=true;
   const wrap=el('frameWrap'),frame=document.createElement('iframe');
   frame.title='Сайт Общества сакральной машины';frame.referrerPolicy='strict-origin-when-cross-origin';
-  const siteOrigin=new URL(ASSETS.site).origin,ancestors=Array.from(location.ancestorOrigins||[]);
-  const denied=ASSETS.siteRequiresSameOrigin&&[location.origin,...ancestors].some(o=>o!==siteOrigin);
-  if(denied){
-    const msg=document.createElement('div');msg.id='frameMsg';const p=document.createElement('p');
-    p.textContent='Сайт Общества разрешает встроенный просмотр только на своём домене.';
-    const link=document.createElement('a');link.href=ASSETS.site;link.target='_blank';link.rel='noopener noreferrer';link.className='pill';link.textContent='Открыть сайт ↗';msg.append(p,link);wrap.replaceChildren(msg);
-  }else{
-    frame.addEventListener('load',()=>{try{frame.contentWindow.addEventListener('keydown',e=>{if(e.key==='Escape')closeSite()})}catch{/* Другой origin. Кнопка закрытия остаётся снаружи. */}});
-    frame.src=ASSETS.site;wrap.replaceChildren(frame)
-  }
+  // Загружаем реальный сайт; ограничение frame-ancestors / X-Frame-Options проверяет браузер.
+  frame.addEventListener('load',()=>{try{frame.contentWindow.addEventListener('keydown',e=>{if(e.key==='Escape')closeSite()})}catch{}});
+  frame.src=ASSETS.site;wrap.replaceChildren(frame);
   el('site').hidden=false;el('close').focus()
 }
 function closeSite(){
@@ -829,7 +832,8 @@ const AUDIO={
     if(adapter?.setState)safeAudio(()=>adapter.setState(name,{...detail,previous}));
     window.dispatchEvent(new CustomEvent('osm:audio-state',{detail:{name,previous,...detail}}))
   },
-  setPassageProgress(value){if(adapter?.setPassageProgress)safeAudio(()=>adapter.setPassageProgress(value))},
+  beginTransition(next){if(adapter?.beginTransition)safeAudio(()=>adapter.beginTransition(next))},
+  setMotionProgress(value){if(adapter?.setMotionProgress)safeAudio(()=>adapter.setMotionProgress(value))},
   get controls(){return el('audioControls')},
   get state(){return audioName}
 };
@@ -883,9 +887,10 @@ function draw(time){
   }
   const blind=player.state===s.CRAWL?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
   el('veil').style.opacity=String(blind);
-  if(player.state===s.CRAWL){
-    const progress=clamp((frontWall+.04-player.z)/(frontWall+.04-(curtainZ-.20)),0,1);
-    AUDIO.setPassageProgress(progress);
+  if(!document.hidden&&!modal){
+    const sample=window.OSMSound?.coneSample(time/1000)??0;
+    for(const p of places)visual.setConeAmplitude(p.index,sample);
+    visual.setConeAmplitude(-1,sample);
   }
   const lightingChanged=updateLighting(dt);
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
