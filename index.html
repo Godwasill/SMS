@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#20221e">
-<title>ОСМ — выставка v3 · визуальный этап 2</title>
+<title>ОСМ — выставка v3 · мастерская и звуковой зал</title>
 <style>
 :root{color-scheme:dark;font-family:Arial,"Helvetica Neue",sans-serif;--edge:clamp(16px,2.5vw,38px)}
 *{box-sizing:border-box}
@@ -60,7 +60,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 </div>
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js"></script>
+<script src="./visual.js?v=3.2"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -80,7 +80,7 @@ const CONFIG = {
   standing:{x:.14,z:5.30,angle:.85},
   fittings:{wirePitch:.115,wireRise:.157,wireRadius:.0039,wireWeave:.006,
     matWidth:.66,lyingLength:1.89,sittingLength:1.13,headMargin:.24,
-    speakerRadius:.145,lyingSpeakerY:.77,sittingSpeakerY:1.58,
+    speakerRadius:.145,lyingSpeakerY:.77,sittingSpeakerY:1.84,
     posterX:.37,posterWidth:1.07,posterHeight:1.40,posterY:1.79},
   curtain:{sideCover:.45,overlap:.16,height:3.5,parting:.135,sway:.072},
   camera:{fov:55,near:.025,far:24,stand:1.61,deskEye:1.17,sitEye:.88,lieEye:.17,
@@ -88,7 +88,7 @@ const CONFIG = {
     walkSpeed:1.62,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,
     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49},
-  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,entry:24,desk:3.1,hall:90,monitor:.65,floodColor:0xffc36b,
+  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,hallLevel:.25,entry:24,desk:2.35,hall:90,monitor:1.35,floodColor:0xffc36b,
     lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024},
   palette:{plaster:'#a5a99c',concrete:'#888a7c',floor:'#74766c',carpet:'#9b9b95',
     hall:'#ffffff',ceiling:'#bdbbb0',iron:'#444a43',wire:'#85897d',
@@ -176,7 +176,7 @@ function surface(color,kind,repeatX,repeatY){
 const M={
   concrete:surface(P.concrete,'plaster',4,2),plaster:surface(P.plaster,'plaster',4,2),
   floor:surface(P.floor,'slab',R.width/.84,(end-hallWall)/.84),carpet:surface(P.carpet,'carpet',11,12),
-  white:material(P.hall,0,.92,{emissive:0xbabcb9,emissiveIntensity:.62}),ceiling:material(P.ceiling),iron:material(P.iron,.46,.54),
+  white:material(P.hall,0,.92,{emissive:0xbabcb9,emissiveIntensity:.62*L.hallLevel}),ceiling:material(P.ceiling),iron:material(P.iron,.46,.54),
   wire:material(P.wire,.50,.46),black:material('#222620'), rubber:material('#2b2d29'),
   steel:material('#a0a69d',.52,.47),bin:material(P.bin,.26),lid:material(P.lid,.18),
   wood:material(P.wood),rack:material(P.rack,.35,.58),mat:surface(P.mat,'carpet',3,8),
@@ -197,12 +197,6 @@ const up=vec(0,1,0);
 function bar(p,a,b,r,mat){
   const d=vec(b[0]-a[0],b[1]-a[1],b[2]-a[2]);const m=cyl(p,(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2,r,d.length(),mat);
   m.quaternion.setFromUnitVectors(up,d.normalize());return m
-}
-function part(p,x,y,z,rt,rb,h,mat,n=32){
-  return obj(geometry([rt,rb,h,n].join('/'),()=>new T.CylinderGeometry(rt,rb,h,n)),mat,p,x,y,z)
-}
-function ring(p,x,y,z,r,t,mat){
-  const m=obj(geometry('ring/'+r+'/'+t,()=>new T.TorusGeometry(r,t,6,36)),mat,p,x,y,z);m.rotation.x=PI/2;return m
 }
 const shadowTex=canvasTexture(96,96,(g,w,h)=>{
   const r=g.createRadialGradient(w/2,h/2,2,w/2,h/2,w/2);
@@ -280,36 +274,6 @@ ASSETS.posters.forEach(visual.poster);
 ASSETS.graffiti.filter(g=>g.parent!=='bin').forEach(g=>graffiti(g,scene));
 for(const x of [-2.88,2.45]){bar(scene,[x,R.height-.09,frontWall],[x,R.height-.09,end],.021,M.iron)}
 for(const y of [R.height-.18,R.height-.25])bar(scene,[-half,y,frontWall+.08],[half,y,frontWall+.08],.016,M.steel);
-function makeFence(left,right,low,high){
-  // Два направления проволоки с попеременным переплетением в глубину.
-  const vertices=[],normals=[],indices=[],sides=5,pitch=F.wirePitch,rise=F.wireRise;
-  for(const dir of [-1,1]){
-    const slope=dir*rise/pitch,values=[low-slope*left,low-slope*right,high-slope*left,high-slope*right];
-    for(let k=Math.floor(Math.min(...values)/rise);k<=Math.ceil(Math.max(...values)/rise);k++){
-      const b=k*rise,xa=(low-b)/slope,xb=(high-b)/slope;
-      const x0=Math.max(left,Math.min(xa,xb)),x1=Math.min(right,Math.max(xa,xb));if(x1-x0<.001)continue;
-      const steps=Math.ceil((x1-x0)/(pitch*.5)),base=vertices.length/3,n=Math.hypot(1,slope);
-      for(let j=0;j<=steps;j++){
-        const x=lerp(x0,x1,j/steps),y=slope*x+b,z=R.fenceZ+dir*F.wireWeave*Math.cos(TAU*x/pitch);
-        for(let i=0;i<sides;i++){
-          const a=i*TAU/sides,nx=-slope/n*Math.cos(a),ny=Math.cos(a)/n,nz=Math.sin(a);
-          vertices.push(x+nx*F.wireRadius,y+ny*F.wireRadius,z+nz*F.wireRadius);normals.push(nx,ny,nz);
-          if(j<steps){const v=base+j*sides+i,vn=base+j*sides+(i+1)%sides;indices.push(v,vn,v+sides,vn,vn+sides,v+sides)}
-        }
-      }
-    }
-  }
-  const geo=new T.BufferGeometry();
-  geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));geo.setIndex(indices);
-  obj(geo,M.wire,scene,0,0,0,false)
-}
-const fl=R.fenceOpeningX-R.fenceOpeningWidth/2,fr=R.fenceOpeningX+R.fenceOpeningWidth/2;
-makeFence(-half,fl,.035,R.height-.10);makeFence(fr,half,.035,R.height-.10);
-makeFence(fl,fr,R.fenceOpeningHeight,R.height-.10);
-for(const x of [-half+.03,fr,.05,2.13,half-.03])cyl(scene,x,R.height/2,R.fenceZ,.026,R.height,M.iron);
-bar(scene,[-half,R.height-.09,R.fenceZ],[half,R.height-.09,R.fenceZ],.026,M.iron);
-bar(scene,[fr,.063,R.fenceZ],[half,.063,R.fenceZ],.016,M.iron);
-// Два полотна внахлёст. Крайние кромки возвращаются к стене и закрывают боковой обзор.
 visual.fence();
 const fabric=C.curtain, curtainWidth=R.holeWidth+2*fabric.sideCover;
 const curtains=[];
@@ -354,18 +318,11 @@ const B=C.bin,D=C.desk,S=C.rack;
 const bin=node(B.x,0,B.z,B.angle);
 visual.container(bin,B);
 ASSETS.graffiti.filter(g=>g.parent==='bin').forEach(g=>graffiti(g,bin));
-const desk=node(D.x,0,D.z,D.angle),cream=material('#bdbba4'),keysMat=material('#56594e');
+const desk=node(D.x,0,D.z,D.angle);
 function deskAt(x,z){return {x:D.x+Math.cos(D.angle)*x+Math.sin(D.angle)*z,z:D.z-Math.sin(D.angle)*x+Math.cos(D.angle)*z}}
 function localAt(o,x,z){return {x:o.x+Math.cos(o.angle)*x+Math.sin(o.angle)*z,z:o.z-Math.sin(o.angle)*x+Math.cos(o.angle)*z}}
-box(desk,0,D.h-.026,0,D.w,.052,D.d,M.wood);
-for(const x of [-1,1])for(const z of [-1,1])box(desk,x*(D.w/2-.065),(D.h-.052)/2,z*(D.d/2-.055),.046,D.h-.052,.046,M.iron);
-box(desk,0,D.h-.11,-D.d/2+.057,D.w-.10,.14,.035,M.iron);
-contact(desk,0,0,D.w*1.35,D.d*2.1);
-const monX=-.095, monZ=-.095,monY=D.h+.306;
-box(desk,monX,D.h+.035,monZ,.37,.07,.24,cream);
-box(desk,monX,monY,monZ-.065,.50,.39,.30,cream);
-box(desk,monX,monY,monZ+.065,.53,.407,.11,cream);
-box(desk,monX,monY+.016,monZ+.124,.462,.321,.009,M.ink);
+const monX=-.095,monZ=-.095,monY=D.h+.306,chairZ=.80;
+visual.workstation(desk,D,monX,monY,monZ,chairZ);
 const crt=canvasTexture(640,440,(g,w,h)=>{
   g.fillStyle='#252e22';g.fillRect(0,0,w,h);g.fillStyle='#c2de9a';g.strokeStyle='#b0c98e';
   g.font='bold 29px Arial';g.fillText('ОБЩЕСТВО',27,47);g.fillText('САКРАЛЬНОЙ МАШИНЫ',27,80);
@@ -375,31 +332,6 @@ const crt=canvasTexture(640,440,(g,w,h)=>{
   g.fillStyle='rgba(12,18,12,.18)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1)
 });
 const monitor=wallPanel(desk,monX,monY+.016,monZ+.131,.445,.306,0,new T.MeshBasicMaterial({map:crt}));
-box(desk,monX+.195,monY-.169,monZ+.123,.013,.007,.005,M.diode);
-for(let i=0;i<8;i++)box(desk,monX+.254,monY+.057-i*.016,monZ-.065,.005,.006,.123,M.iron);
-box(desk,monX,D.h+.021,.228,.453,.034,.151,cream);
-for(let row=0;row<4;row++)for(let i=0;i<(row===3?7:15);i++){
-  const wide=row===3&&i===3;const x=row!==3?-.201+i*.0283:[-.196,-.166,-.136,-.034,.071,.115,.171][i];
-  box(desk,monX+x,D.h+.041,.186+row*.028,wide?.158:.023,.012,.021,keysMat)
-}
-ell(desk,.273,D.h+.028,.228,.033,.022,.055,cream);
-const tower=node(-D.w*.35,0,-.021,0,desk);
-box(tower,0,.27,0,.22,.48,.39,M.rack);
-for(let i=0;i<9;i++)box(tower,0,.135+i*.012,.197,.149,.003,.005,M.iron);
-box(tower,0,.418,.20,.166,.018,.005,M.black);box(tower,.057,.356,.201,.008,.008,.006,M.diode);
-const chairZ=.80,seatW=.44,chair=node(0,0,chairZ,0,desk);
-box(chair,0,.458,0,seatW,.059,.43,M.lid);
-box(chair,0,.726,.194,.42,.26,.042,M.lid);
-for(const x of [-.176,.176]){
-  bar(chair,[x,.46,.128],[x,.013,.19],.015,M.steel);bar(chair,[x,.46,-.15],[x,.013,-.197],.015,M.steel);
-  bar(chair,[x,.43,.15],[x,.79,.195],.014,M.steel)
-}
-contact(chair,0,0,.76,.74);
-const lamp=node(.538,D.h,-.04,0,desk);
-cyl(lamp,0,.018,0,.099,.036,M.iron);bar(lamp,[0,.026,0],[.055,.34,0],.012,M.iron);
-bar(lamp,[.055,.34,0],[-.10,.49,.019],.012,M.iron);
-const shade=node(-.109,.445,.028,0,lamp);shade.rotation.z=-.32;
-part(shade,0,0,0,.032,.107,.10,M.iron);cyl(shade,0,-.051,0,.095,.005,M.lamp);
 loadAsset(ASSETS.monitorImage,t=>{
   const image=t.image,aspect=.445/.306;
   monitor.material.map=canvasTexture(768,Math.round(768/aspect),(g,w,h)=>{
@@ -407,18 +339,13 @@ loadAsset(ASSETS.monitorImage,t=>{
     g.fillStyle='#172019';g.fillRect(0,0,w,h);g.drawImage(image,(w-dw)/2,(h-dh)/2,dw,dh)
   });t.dispose();monitor.material.needsUpdate=true
 });
-const monitorLight=new T.PointLight(0xc7dd9e,L.monitor,1.7);desk.add(monitorLight);monitorLight.position.set(monX,monY,monZ+.23);
-const deskLight=new T.PointLight(L.lamp,L.desk,2.1);lamp.add(deskLight);deskLight.position.set(-.12,.38,.042);
-function cord(p,points,r,mat){for(let i=1;i<points.length;i++)bar(p,points[i-1],points[i],r,mat)}
-cord(desk,[[monX,D.h+.12,-.18],[monX+.18,D.h+.011,-.30],[.22,D.h,-.38],[.24,.24,-.42],[.18,.017,-.39],[-.32,.016,-.35]],.008,M.rubber);
 visual.debris();
 // Сервер стоит на собственной раме. Между рамой и корпусом сабвуфера есть зазор.
 const rack=node(S.x,0,S.z,.02);
 contact(rack,0,0,2.19,2.0);
 box(rack,0,S.subH/2+.025,0,S.subW,S.subH,S.subD,M.black);
 const woofer=node(0,S.subH*.52,S.subD/2+.008,0,rack);woofer.rotation.x=PI/2;
-ring(woofer,0,.002,0,.235,.022,M.rubber);part(woofer,0,.001,0,.215,.117,.035,M.cone);
-ell(woofer,0,.029,0,.088,.030,.088,M.black);
+visual.subwoofer(woofer);
 for(const x of [-.48,.48])for(const z of [-.48,.48]){
   box(rack,x,S.base/2,z,.036,S.base,.036,M.steel);box(rack,x,.016,z,.096,.028,.096,M.iron)
 }
@@ -480,7 +407,7 @@ for(let row=0;row<5;row++)for(let col=0;col<9;col++)box(floodHead,(col-4)*.035,(
 for(const sign of [-1,1])bar(flood,[sign*.19,-.09,0],[sign*.19,-.13,.13],.012,M.iron);
 flood.updateWorldMatrix(true,true);
 const floodSource=floodHead.localToWorld(vec(0,0,.10));
-scene.add(new T.HemisphereLight(L.sky,L.ground,L.hemisphere));
+const ambient=new T.HemisphereLight(L.sky,L.ground,L.hemisphere);scene.add(ambient);
 function spot(from,to,color,intensity,angle,dist,shadow){
   const l=new T.SpotLight(color,intensity,dist,angle,.72,2);l.position.set(...from);l.target.position.set(...to);
   l.castShadow=shadow;
@@ -488,8 +415,8 @@ function spot(from,to,color,intensity,angle,dist,shadow){
   scene.add(l,l.target)
 }
 spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,1.02,9,true);
-spot([S.x-.32,R.height-.21,S.z+.97],[S.x,.1,S.z],L.hallColor,L.hall*.60,1.24,14,true);
-spot([S.x+.63,R.height-.23,S.z-.91],[S.x,.35,S.z+.14],L.hallColor,L.hall*.35,1.34,13,false);
+spot([S.x-.32,R.height-.21,S.z+.97],[S.x,.1,S.z],L.hallColor,L.hall*L.hallLevel*.60,1.24,14,true);
+spot([S.x+.63,R.height-.23,S.z-.91],[S.x,.35,S.z+.14],L.hallColor,L.hall*L.hallLevel*.35,1.34,13,false);
 // Пакетирование одинаковых неподвижных деталей. Модели людей можно включать независимо.
 function batch(root,skip){
   root.updateWorldMatrix(true,true);const inverse=root.matrixWorld.clone().invert(),groups=new Map();
@@ -558,6 +485,7 @@ function region(room){
 function canStand(p,room){
   const b=region(room);
   if(p.x<b.xmin||p.x>b.xmax||p.z<b.zmin||p.z>b.zmax)return false;
+  if(room==='hall'&&visual.blocksVisitor(p.x,p.z,p.y??V.stand))return false;
   const solids=room==='entry'?entrySolids:[rackSolid,curtainSolid];
   if(solids.some(r=>rectDistance(p,r)<V.radius))return false;
   return !audience.some(a=>a.root.visible&&!!a.entry===(room==='entry')&&rectDistance(p,a.solid)<V.radius)
@@ -587,8 +515,9 @@ function refreshPeople(){
   if(changed)renderer.shadowMap.needsUpdate=true
 }
 function clearSegment(a,b,room){
-  const n=Math.ceil(distance(a,b)/.05);
-  for(let i=1;i<=n;i++)if(!canStand({x:lerp(a.x,b.x,i/n),z:lerp(a.z,b.z,i/n)},room))return false;
+  const ay=a.y??V.stand,by=b.y??V.stand;
+  const n=Math.max(1,Math.ceil(Math.hypot(distance(a,b),by-ay)/.025));
+  for(let i=1;i<=n;i++)if(!canStand({x:lerp(a.x,b.x,i/n),y:lerp(ay,by,i/n),z:lerp(a.z,b.z,i/n)},room))return false;
   return true
 }
 // Поиск короткого подхода к креслу или коврику, если прямой путь закрыт предметом.
@@ -679,16 +608,21 @@ function underWall(){
 function localPlace(p,x,z){return localAt({x:p.x,z:p.z,angle:p.yaw},x,z)}
 function takePlace(p){
   if(p.occupied)return;
-  // Подход возможен с любой свободной стороны. Финальное движение заканчивается под тросом.
+  const lying=p.pose==='lying',y=lying?V.lieEye:V.sitEye,yaw=forwardYaw(p,S);
+  const rest=eyeAt(p,y,yaw,lying?1.50:1.43);
+  // Сначала опустить голову сбоку, затем переместить её под динамик.
   const options=[localPlace(p,-.54,0),localPlace(p,.54,0),localPlace(p,0,-.41),localPlace(p,0,.39)]
-    .filter(a=>clearSegment(a,p,'hall'));
+    .filter(a=>clearSegment(a,{...a,y},'hall')&&clearSegment({...a,y},rest,'hall'));
   const a=approach(options,'hall');if(!a)return;
   selected=p;returnPoint=a.anchor;
-  const lying=p.pose==='lying',yaw=forwardYaw(p,S),y=lying?V.lieEye:V.sitEye;
-  const rest=eyeAt(p,y,yaw,lying?1.50:1.43);
-  run([...a.frames,keyframe(rest,lying?1.15:.89)],lying?s.LIE:s.SIT,null,()=>{headCenter=yaw})
+  const lowered=eyeAt(a.anchor,y,yaw,.29);
+  run([...a.frames,keyframe(lowered,lying?.79:.57),keyframe(rest,.61)],lying?s.LIE:s.SIT,null,()=>{headCenter=yaw})
 }
-function leavePlace(){run([keyframe(eyeAt(returnPoint,V.stand,headCenter,-.12),.96)],s.HALL,null,()=>{selected=null;refreshPeople()})}
+function leavePlace(){
+  const side=eyeAt(returnPoint,player.y,headCenter,.29),stand=eyeAt(returnPoint,V.stand,headCenter,-.12);
+  if(!clearSegment(player,side,'hall')||!clearSegment(side,stand,'hall')){flash('Проход занят');return}
+  run([keyframe(side,.6),keyframe(stand,.74)],s.HALL,null,()=>{selected=null;refreshPeople()})
+}
 function tickMotion(dt){
   const m=motion,a=m.frames[m.index-1],b=m.frames[m.index];m.elapsed+=dt;
   const t=Math.min(1,m.elapsed/b.seconds),u=t*t*(3-2*t);
@@ -930,6 +864,7 @@ function draw(time){
   if(!modal){current=chooseAction();const label=current?.label??null;if(label!==priorLabel){priorLabel=label;updateUI()}}
   const blind=player.state===s.CRAWL?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
   el('veil').style.opacity=String(blind);
+  ambient.intensity=L.hemisphere*lerp(L.hallLevel,1,T.MathUtils.smoothstep(player.z,curtainZ-.09,curtainZ+.09));
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
   const view=[cam.position.x,cam.position.y,cam.position.z,player.yaw,player.pitch];
   if(!document.hidden&&!modal&&(ledChanged||clothChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||view.some((v,i)=>v!==lastView[i]))){

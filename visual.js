@@ -22,15 +22,17 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
   }
   function paint(g,w,h){
     g.fillStyle='#b8b4a7';g.fillRect(0,0,w,h);
-    for(let i=0;i<85;i++)stain(g,rnd()*w,rnd()*h,range(38,239),range(20,143),range(.03,.16));
+    for(let i=0;i<85;i++)stain(g,rnd()*w,rnd()*h,range(38,239),range(20,143),range(.025,.10));
     for(let i=0;i<11;i++){
       const x=rnd()*w,y=range(.18,.84)*h;
       for(let j=0;j<5;j++){
         g.beginPath();g.moveTo(x+j*12,y+range(-6,6));g.bezierCurveTo(x+57,y-58,x-22,y+35,x+62+j*11,y-8);
-        g.lineWidth=range(2,5);g.strokeStyle='rgba(64,63,55,.17)';g.stroke()
+        g.lineWidth=range(2,5);g.strokeStyle='rgba(64,63,55,.095)';g.stroke()
       }
-      g.fillStyle=pick(['#b4b5a8ce','#c2beadce','#adae9ece']);
-      for(let j=0;j<6;j++)g.fillRect(x-15+j*26,y-57+range(-6,5),28,range(63,75))
+      g.save();g.filter='blur(3px)';g.globalAlpha=.70;
+      g.fillStyle=pick(['#bab8aa','#bdbbad','#b2b3a5']);
+      g.beginPath();g.moveTo(x-18,y-57);g.bezierCurveTo(x+25,y-62,x+89,y-56,x+140,y-57);
+      g.lineTo(x+138,y+13);g.bezierCurveTo(x+79,y+9,x+12,y+17,x-17,y+11);g.fill();g.restore()
     }
     const bottom=g.createLinearGradient(0,h*.62,0,h);bottom.addColorStop(0,'#534e4200');bottom.addColorStop(1,'#534e424f');
     g.fillStyle=bottom;g.fillRect(0,h*.62,w,h*.38);
@@ -38,11 +40,11 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       const x=rnd()*w,y=range(.55,1)*h;stain(g,x,y,range(5,41),range(6,25),.16);
       if(i%3===0)stroke(g,[[x,y],[x+.6,y+10],[x+1,y+range(18,64)]],'#665c4433',range(1,2.5))
     }
-    for(let i=0;i<520;i++){
-      const x=rnd()*w,y=rnd()**.67*h,d=range(1,6);
+    for(let i=0;i<290;i++){
+      const x=rnd()*w,y=rnd()**.67*h,d=range(.7,3.5);
       g.fillStyle=pick(['#9e9987','#c7c2b2','#a9a38e']);g.beginPath();g.moveTo(x,y);g.lineTo(x+d,y-1);g.lineTo(x+d*.3,y+d*.43);g.fill()
     }
-    grain(g,w,h,9)
+    grain(g,w,h,4)
   }
   function floor(g,w,h){
     g.fillStyle='#928d80';g.fillRect(0,0,w,h);
@@ -59,7 +61,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     loadAsset(url,t=>{mat.map=t;mat.bumpMap=t;mat.needsUpdate=true})
   }
   const painted=canvasTexture(1536,704,paint);painted.wrapS=T.RepeatWrapping;
-  finish(M.plaster,painted,ASSETS.textures.wall,.0022);finish(M.concrete,painted,ASSETS.textures.wall,.0022);
+  finish(M.plaster,painted,ASSETS.textures.wall,.00025);finish(M.concrete,painted,ASSETS.textures.wall,.00025);
   finish(M.floor,canvasTexture(1280,640,floor),ASSETS.textures.floor,.0027);
   scene.traverse(m=>{
     if(m.material!==M.plaster)return;
@@ -81,9 +83,168 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       out.translate(0,0,-d/2+b);return out
     });return obj(geo,mat,p,x,y,z)
   }
-  function tube(p,points,r,mat,steps=14){
+  function tube(p,points,r,mat,steps=32){
     const curve=new T.CatmullRomCurve3(points.map(q=>new T.Vector3(...q)));
-    return obj(new T.TubeGeometry(curve,steps,r,6,false),mat,p,0,0,0)
+    return obj(new T.TubeGeometry(curve,steps,r,16,false),mat,p,0,0,0)
+  }
+  // Скруглённые прямоугольные сечения вдоль Z. Радиусы заданы в метрах.
+  function housing(parent,x,y,z,sections,mat){
+    const verts=[],indices=[],uv=[],perCorner=8,n=4*perCorner;
+    sections.forEach(([depth,w,h,r,offset=0],row)=>{
+      for(let j=0;j<n;j++){
+        const corner=Math.floor(j/perCorner),a=(corner+j%perCorner/(perCorner-1))*Math.PI/2;
+        verts.push((corner===0||corner===3?1:-1)*(w/2-r)+r*Math.cos(a),
+          offset+(corner<2?1:-1)*(h/2-r)+r*Math.sin(a),depth);
+        uv.push(j/n,row/(sections.length-1));
+        const k=row*n+j,next=row*n+(j+1)%n;
+        if(row)indices.push(k-n,next-n,k,next-n,next,k);
+        if(!row&&j>0&&j<n-1)indices.push(0,j+1,j);
+        if(row===sections.length-1&&j>0&&j<n-1)indices.push(row*n,k,k+1)
+      }
+    });
+    const geo=new T.BufferGeometry();
+    geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));
+    geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();
+    return obj(geo,mat,parent,x,y,z)
+  }
+  function workstation(desk,D,monX,monY,monZ,chairZ){
+    const veneer=canvasTexture(896,384,(g,w,h)=>{
+      g.fillStyle='#948467';g.fillRect(0,0,w,h);
+      for(let i=0;i<1550;i++){
+        const x=range(-120,w),y=rnd()*h,len=range(12,210);
+        g.strokeStyle=pick(['#5f4f3e23','#cbb68a30','#77674d28']);g.lineWidth=range(.4,1.1);
+        g.beginPath();g.moveTo(x,y);g.bezierCurveTo(x+len*.25,y-1.4,x+len*.76,y+2.4,x+len,y+.7);g.stroke()
+      }
+      for(let i=0;i<22;i++)stain(g,rnd()*w,rnd()*h,range(15,81),range(7,34),.08);
+      grain(g,w,h,5)
+    });
+    const wood=material('#fff',0,.75,{map:veneer});
+    const ply=material('#85735b',0,.8),frame=material('#45524b',.32,.70);
+    const ivory=material('#bcbcaf',.04,.71),trim=material('#8b8e81',.08,.7);
+    const keyIvory=material('#bdbdb0',.025,.73),keyGrey=material('#8a9287',.02,.70);
+    const blue=material('#485958',.04,.77);
+    const top=rounded(desk,0,D.h-.019,0,D.w,D.d,.038,.018,ply);top.rotation.x=-Math.PI/2;
+    // Отдельная верхняя поверхность с УФ-развёрткой на всю столешницу.
+    const sheet=new T.Shape(),hw=D.w/2-.001,hd=D.d/2-.001,r=.018;
+    sheet.moveTo(-hw+r,-hd);sheet.lineTo(hw-r,-hd);sheet.quadraticCurveTo(hw,-hd,hw,-hd+r);
+    sheet.lineTo(hw,hd-r);sheet.quadraticCurveTo(hw,hd,hw-r,hd);sheet.lineTo(-hw+r,hd);
+    sheet.quadraticCurveTo(-hw,hd,-hw,hd-r);sheet.lineTo(-hw,-hd+r);sheet.quadraticCurveTo(-hw,-hd,-hw+r,-hd);
+    const sg=new T.ShapeGeometry(sheet),sp=sg.attributes.position;
+    for(let i=0;i<sp.count;i++)sg.attributes.uv.setXY(i,sp.getX(i)/D.w+.5,sp.getY(i)/D.d+.5);
+    obj(sg,wood,desk,0,D.h+.0006,0,false).rotation.x=-Math.PI/2;
+    for(const z of [-1,1]){
+      box(desk,0,D.h-.073,z*(D.d/2-.073),D.w-.10,.060,.029,frame);
+      box(desk,0,D.h-.022,z*(D.d/2+.0005),D.w-.045,.003,.001,ply);
+      for(const x of [-1,1]){
+        const xx=x*(D.w/2-.071),zz=z*(D.d/2-.073);
+        rounded(desk,xx,(D.h-.04)/2,zz,.039,D.h-.04,.039,.004,frame);
+        box(desk,xx,.018,zz,.044,.035,.044,black);
+        box(desk,xx,D.h-.066,zz,.055,.09,.044,frame)
+      }
+    }
+    box(desk,0,.21,-D.d/2+.072,D.w-.15,.032,.032,frame);
+    contact(desk,0,0,D.w*1.37,D.d*2.1);
+    const drawer=node(.48,D.h-.115,-.007,0,desk);
+    rounded(drawer,0,0,0,.42,.119,.53,.010,frame);
+    rounded(drawer,0,0,.269,.416,.113,.016,.007,ply);
+    tube(drawer,[[-.064,.011,.28],[-.059,.009,.307],[.060,.009,.307],[.066,.011,.28]],.005,steel,24);
+    // CRT: задняя часть сужается к горловине трубки, лицевая рамка утоплена вокруг стекла.
+    rounded(desk,monX,D.h+.018,monZ-.015,.34,.036,.245,.018,trim);
+    cyl(desk,monX,D.h+.059,monZ-.04,.096,.058,ivory);
+    housing(desk,monX,monY,monZ,[
+      [-.257,.265,.248,.035,.021],[-.247,.287,.265,.038,.019],[-.188,.336,.300,.042,.012],
+      [-.055,.49,.393,.034],[-.017,.524,.411,.029],[.079,.532,.414,.028],
+      [.100,.528,.41,.028],[.111,.517,.402,.028]],ivory);
+    rounded(desk,monX,monY+.016,monZ+.114,.478,.343,.022,.022,trim);
+    rounded(desk,monX,monY+.016,monZ+.127,.456,.318,.006,.016,black);
+    const legends=canvasTexture(384,80,(g,w,h)=>{
+      g.fillStyle='#565c51';g.fillRect(0,0,w,h);g.fillStyle='#dcddc9';g.font='bold 32px Arial';g.fillText('ОСМ',13,54);
+      g.font='18px monospace';g.fillText('ВИДЕОТЕРМИНАЛ',115,48)
+    });
+    obj(new T.PlaneGeometry(.117,.023),material('#fff',.1,.68,{map:legends}),desk,monX-.158,monY-.167,monZ+.1125,false);
+    rounded(desk,monX+.180,monY-.164,monZ+.114,.046,.017,.013,.006,trim);
+    box(desk,monX+.137,monY-.165,monZ+.113,.009,.004,.005,M.diode,false);
+    for(const sign of [-1,1])for(let j=0;j<14;j++){
+      box(desk,monX+sign*.262,monY+.084,monZ+.064-j*.006,.005,.092,.0029,trim,false)
+    }
+    const keyboard=node(monX,D.h+.010,.223,-.025,desk);
+    const kb=rounded(keyboard,0,.008,0,.476,.171,.019,.014,ivory);kb.rotation.x=-Math.PI/2;
+    const recess=rounded(keyboard,0,.019,-.001,.454,.146,.007,.009,trim);recess.rotation.x=-Math.PI/2;
+    const rows=[
+      ['ESC','F1','F2','F3','F4','F5','F6','F7','F8','F9','F10','F11','F12','DEL'],
+      ['~','1','2','3','4','5','6','7','8','9','0','−','+','⌫'],
+      ['TAB','Q','W','E','R','T','Y','U','I','O','P','[',']'],
+      ['CAPS','A','S','D','F','G','H','J','K','L',';',"'","↵"],
+      ['SHIFT','Z','X','C','V','B','N','M',',','.','/','↑'],
+      ['CTRL','ALT','SPACE','ALT','←','↓','→']
+    ];
+    const W=.446,H=.143;
+    const lettering=canvasTexture(1024,320,(g,cw,ch)=>{
+      g.fillStyle='#3f443e';g.textAlign='center';g.textBaseline='middle';
+      rows.forEach((row,line)=>{
+        const weights=row.map(k=>k==='SPACE'?6:k==='SHIFT'||k==='CAPS'||k==='TAB'||k==='↵'?1.65:1);
+        let x=-W/2;const unit=W/weights.reduce((a,b)=>a+b,0),z=-H/2+(line+.5)*H/6;
+        row.forEach((key,i)=>{
+          const width=unit*weights[i],cx=x+width/2;x+=width;
+          const body=rounded(keyboard,cx,.027,z,width-.0028,H/6-.0035,.011,.0037,
+            key==='ESC'?blue:key.length>1&&key!=='SPACE'?keyGrey:keyIvory);
+          body.rotation.x=-Math.PI/2;
+          if(key!=='SPACE'){g.font=(key.length>2?'13':'17')+'px Arial';g.fillText(key,(cx/W+.5)*cw,(z/H+.5)*ch,width/W*cw-3)}
+        })
+      })
+    });
+    const textMat=material('#fff',0,.88,{map:lettering,transparent:true,depthWrite:false});
+    obj(new T.PlaneGeometry(W,H),textMat,keyboard,0,.0333,0,false).rotation.x=-Math.PI/2;
+    tube(desk,[[monX+.12,D.h+.031,.15],[monX+.16,D.h+.009,.11],[.18,D.h+.010,-.10],[.10,D.h+.012,-.23]],.003,black,36);
+    // Проводная мышь на тканевой подложке, отдельное колесо и шов между клавишами.
+    rounded(desk,.302,D.h+.003,.193,.168,.185,.004,.009,blue).rotation.x=-Math.PI/2;
+    const mouse=node(.293,D.h+.008,.215,-.073,desk);
+    housing(mouse,0,.013,0,[[-.054,.039,.019,.007],[-.04,.058,.026,.011],[-.008,.066,.037,.016,.005],[.025,.064,.038,.016,.006],[.051,.041,.025,.01]],ivory);
+    tube(mouse,[[0,.023,-.054],[0,.030,-.032],[0,.035,-.010],[0,.037,.004]],.0009,trim,20);
+    cyl(mouse,0,.035,-.021,.009,.007,black).rotation.z=Math.PI/2;
+    tube(desk,[[.292,D.h+.025,.160],[.309,D.h+.010,.114],[.361,D.h+.008,.05],[.337,D.h+.009,-.08],[.244,D.h+.009,-.24]],.0028,black,36);
+    const tower=node(-D.w*.35,.02,-.025,0,desk);
+    rounded(tower,0,.25,0,.214,.48,.394,.012,black);
+    for(let i=0;i<9;i++)rounded(tower,0,.112+i*.013,.198,.158,.004,.004,.001,frame);
+    rounded(tower,0,.409,.197,.168,.032,.008,.006,frame);box(tower,0,.41,.203,.139,.003,.003,black);
+    cyl(tower,.065,.335,.202,.011,.006,trim).rotation.x=Math.PI/2;
+    box(tower,.04,.334,.204,.008,.003,.003,M.diode);
+    tube(desk,[[monX,D.h+.13,-.27],[.035,D.h+.03,-.33],[.21,D.h+.013,-.365],[.231,.65,-.396],[.20,.20,-.410],[.09,.029,-.411],[-.4,.021,-.33],[-.49,.17,-.228]],.006,black,54);
+    const seat=node(0,0,chairZ,0,desk);
+    const cushion=material('#4f5950',.02,.86);
+    rounded(seat,0,.454,0,.448,.421,.045,.038,cushion).rotation.x=-Math.PI/2;
+    const back=rounded(seat,0,.738,.189,.411,.215,.036,.037,cushion);back.rotation.x=.085;
+    for(const x of [-.174,.174]){
+      tube(seat,[[x,.016,.195],[x,.45,.136],[x,.466,.09],[x,.466,-.13],[x,.019,-.195]],.0115,frame,36);
+      tube(seat,[[x,.429,.123],[x,.5,.155],[x,.74,.197]],.012,frame,22)
+    }
+    contact(seat,0,0,.74,.72);
+    const lamp=node(.537,D.h,-.062,0,desk),enamel=material('#475849',.30,.42);
+    cyl(lamp,0,.014,0,.1,.026,enamel);cyl(lamp,0,.032,0,.087,.013,enamel);
+    const joint=(x,y,z)=>{const j=cyl(lamp,x,y,z,.024,.071,metal);j.rotation.x=Math.PI/2};
+    for(const z of [-.021,.021]){
+      bar(lamp,[.008,.058,z],[.086,.295,z],.008,enamel);
+      bar(lamp,[.086,.295,z],[-.096,.465,z+.032],.008,enamel)
+    }
+    joint(.008,.06,0);joint(.086,.295,0);joint(-.096,.465,.032);
+    const spring=[];for(let i=0;i<=96;i++){const t=i/96;spring.push([.016+.055*t+.007*Math.cos(t*TAU*10),.077+.178*t,.027+.007*Math.sin(t*TAU*10)])}
+    tube(lamp,spring,.0018,metal,110);
+    const head=node(-.102,.423,.042,0,lamp);head.rotation.z=-.41;head.rotation.x=-.18;
+    lathe(head,'lamp-shade',[[.001,.081],[.030,.08],[.040,.058],[.051,.025],[.084,-.013],[.112,-.046],[.113,-.052],[.109,-.053]],enamel);
+    const shadeInside=material('#e0d9ba',.08,.62,{side:T.DoubleSide});
+    lathe(head,'lamp-lining',[[.109,-.052],[.081,-.013],[.047,.027],[.026,.054]],shadeInside);
+    const bulb=obj(geometry('lamp-bulb',()=>new T.SphereGeometry(1,32,16)),M.lamp,head,0,.004,0,false);bulb.scale.set(.027,.041,.027);
+    const target=node(-.33,-.009,.23,0,lamp);
+    const pool=new T.SpotLight(C.light.lamp,C.light.desk,2.15,1.07,.84,2);head.add(pool);pool.position.y=-.059;pool.target=target;
+    const screenFill=new T.PointLight(0xc5dbbe,C.light.monitor,1.55);desk.add(screenFill);screenFill.position.set(monX,monY+.015,monZ+.226);
+    // Кабель-канал и накладная двойная розетка примыкают к стене за рабочим столом.
+    const wall=node(half-.025,.79,4.98,-Math.PI/2);
+    box(wall,.59,.015,.001,1.08,.030,.018,ivory);
+    rounded(wall,0,0,.018,.13,.079,.043,.008,ivory);
+    for(const x of [-.03,.03]){
+      cyl(wall,x,0,.041,.026,.005,trim).rotation.x=Math.PI/2;
+      for(const side of [-1,1])cyl(wall,x+side*.008,.002,.044,.003,.003,black).rotation.x=Math.PI/2
+    }
   }
   function poster(a){
     const {x,y,z,w,h,angle,rotation,opacity,url,style}=a,g=node(x,y,z,angle);
@@ -135,38 +296,116 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     geo.addGroup(start,pos.count-start,prev);obj(geo,[M.concrete,M.white,material('#fff',0,.95,{map:raw,bumpMap:raw,bumpScale:.003})],scene,0,0,hallWall,false)
   }
   function fence(){
-    const l=R.fenceOpeningX-R.fenceOpeningWidth/2,r=l+R.fenceOpeningWidth,h=R.fenceOpeningHeight,z=R.fenceZ;
-    for(const [edge,side] of [[l,1],[r,-1]])for(const dir of [-1,1]){
-      const base=dir*F.wireRise*edge/F.wirePitch;
-      for(let k=Math.ceil((.065-base)/F.wireRise);base+k*F.wireRise<h-.01;k++){
-        const y=base+k*F.wireRise,b=range(.018,.058);bar(scene,[edge,y,z],[edge+side*b,y+side*dir*b*.8,z+range(.012,.034)],F.wireRadius,M.wire)
+    const cx=R.fenceOpeningX,h=R.fenceOpeningHeight,w=R.fenceOpeningWidth,z=R.fenceZ;
+    // Контур выреза, затем разогнутые кромки. Координаты привязаны к доступной траектории прохода.
+    const cut=[[-.47,-.12],[-.53,.17],[-.42,.33],[-.59,.50],[-.51,.66],[-.43,.76],
+      [-.42,.91],[-.24,.94],[-.10,1.10],[.06,1.015],[.20,1.035],[.25,.91],[.42,.88],
+      [.37,.73],[.53,.64],[.41,.48],[.49,.38],[.38,.23],[.47,.06],[.44,-.12]]
+      .map(([x,y])=>({x:cx+x*w,y:y*h}));
+    function inside(x,y){
+      let hit=false;
+      for(let i=0,j=cut.length-1;i<cut.length;j=i++){
+        const a=cut[i],b=cut[j];if((a.y>y)!==(b.y>y)&&x<(b.x-a.x)*(y-a.y)/(b.y-a.y)+a.x)hit=!hit
+      }
+      return hit
+    }
+    const vertices=[],normals=[],indices=[],sides=8,r=F.wireRadius;
+    function addStrand(left,right,slope,intercept,dir,k,cutLeft,cutRight){
+      const steps=Math.max(2,Math.ceil((right-left)/(F.wirePitch*.43)));
+      const phase=Math.sin(k*12.381+dir*4.7),points=[];
+      for(let j=0;j<=steps;j++){
+        const x=left+(right-left)*j/steps,y=slope*x+intercept;
+        const t=Math.max(cutLeft?1-(x-left)/.23:0,cutRight?1-(right-x)/.23:0,0);
+        const bend=t*t;
+        const away=T.MathUtils.clamp((x-cx)/(w*.34),-1,1);
+        points.push(new T.Vector3(x+away*bend*(.036+.024*phase),
+          y+bend*(y>h*.82?.036+.032*phase:.009*phase),
+          z+dir*F.wireWeave*Math.cos(TAU*x/F.wirePitch)+bend*(.044+.083*phase)))
+      }
+      const base=vertices.length/3;
+      for(let j=0;j<points.length;j++){
+        const point=points[j],axis=points[Math.min(steps,j+1)].clone().sub(points[Math.max(0,j-1)]).normalize();
+        const normal=new T.Vector3(-axis.y,axis.x,0).normalize(),cross=new T.Vector3().crossVectors(axis,normal);
+        for(let s=0;s<sides;s++){
+          const a=TAU*s/sides,dx=normal.x*Math.cos(a)+cross.x*Math.sin(a),
+            dy=normal.y*Math.cos(a)+cross.y*Math.sin(a),dz=normal.z*Math.cos(a)+cross.z*Math.sin(a);
+          vertices.push(point.x+r*dx,point.y+r*dy,point.z+r*dz);normals.push(dx,dy,dz);
+          if(j<steps){const u=base+j*sides+s,v=base+j*sides+(s+1)%sides;indices.push(u,v,u+sides,v,v+sides,u+sides)}
+        }
+      }
+      // Заглушки только у перерезанных концов, без дополнительных пересекающихся прутьев.
+      for(const [cap,j] of [[cutLeft,0],[cutRight,steps]])if(cap){
+        for(let s=1;s<sides-1;s++){const i=base+j*sides;
+          if(j===0)indices.push(i,i+s+1,i+s);else indices.push(i,i+s,i+s+1)}
       }
     }
-    for(let x=l+.04;x<r-.02;x+=F.wirePitch*.5)bar(scene,[x,h+.006,z],[x+range(-.026,.026),h-range(.02,.063),z+.021],F.wireRadius,M.wire);
-    for(const x of [r,.05,2.13])for(const y of [.39,1.73,2.79]){cyl(scene,x,y,z,.03,.021,steel);box(scene,x+.028,y,z,.018,.016,.028,M.iron)}
+    for(const dir of [-1,1]){
+      const slope=dir*F.wireRise/F.wirePitch,max=R.height-.10,min=.035;
+      for(let k=Math.floor((min-Math.abs(slope)*half)/F.wireRise);k<=Math.ceil((max+Math.abs(slope)*half)/F.wireRise);k++){
+        const b=k*F.wireRise,a=(min-b)/slope,e=(max-b)/slope;
+        const lo=Math.max(-half,Math.min(a,e)),hi=Math.min(half,Math.max(a,e));if(hi-lo<.001)continue;
+        const cuts=[lo,hi];
+        if(lo<cx+w*.7&&hi>cx-w*.7)for(let i=0;i<cut.length;i++){
+          const p=cut[i],q=cut[(i+1)%cut.length],dx=q.x-p.x,dy=q.y-p.y,den=dy-slope*dx;
+          if(Math.abs(den)<1e-8)continue;
+          const t=(slope*p.x+b-p.y)/den,x=p.x+t*dx;
+          if(t>=0&&t<1&&x>lo&&x<hi)cuts.push(x)
+        }
+        cuts.sort((a,b)=>a-b);
+        for(let i=1;i<cuts.length;i++){
+          const left=cuts[i-1],right=cuts[i],mid=(left+right)/2;
+          if(right-left>.001&&!inside(mid,slope*mid+b))addStrand(left,right,slope,b,dir,k,i>1,i<cuts.length-1)
+        }
+      }
+    }
+    const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(vertices,3));
+    geo.setAttribute('normal',new T.Float32BufferAttribute(normals,3));geo.setIndex(indices);
+    M.wire.roughness=.78;M.wire.metalness=.26;M.wire.color.set('#73796e');
+    const mesh=obj(geo,M.wire,scene,0,0,0,false);mesh.receiveShadow=false;
+    const rightPost=cx+w*.5+.46;
+    for(const x of [-half+.03,rightPost,.05,2.13,half-.03]){
+      cyl(scene,x,R.height/2,z,.025,R.height,M.iron);
+      for(const y of [.38,1.72,2.79])cyl(scene,x,y,z,.030,.018,steel)
+    }
+    bar(scene,[-half,R.height-.09,z],[half,R.height-.09,z],.025,M.iron);
+    bar(scene,[rightPost,.061,z],[half,.061,z],.014,M.iron)
   }
   function container(p,B){
     contact(p,0,0,B.w*1.43,B.d*1.72);
+    // Мягкий отражённый свет со стороны входной стены проявляет маркировку на теневой стороне.
+    const bounce=new T.PointLight(0xd7c7a8,.92,2.65,2);p.add(bounce);bounce.position.set(-.12,.95,1.70);
     const map=canvasTexture(512,384,(g,w,h)=>{
       g.fillStyle='#596256';g.fillRect(0,0,w,h);
-      for(let i=0;i<120;i++)stain(g,rnd()*w,range(.25,1)*h,range(5,72),range(4,42),range(.05,.28));
-      for(let i=0;i<140;i++){const x=rnd()*w,y=rnd()*h;stroke(g,[[x,y],[x+range(3,17),y-2]],pick(['#788073','#454c42','#929180']),range(.4,1.5))}grain(g,w,h,11)
+      for(let i=0;i<120;i++)stain(g,rnd()*w,range(.25,1)*h,range(5,72),range(4,42),range(.04,.14));
+      for(let i=0;i<140;i++){const x=rnd()*w,y=rnd()*h;stroke(g,[[x,y],[x+range(3,17),y-2]],pick(['#788073','#454c42','#929180']),range(.4,1.5))}grain(g,w,h,6)
     });
     const shell=material('#fff',.18,.81,{map,side:T.DoubleSide,emissive:0x54584d,emissiveMap:map,emissiveIntensity:.36});
-    const verts=[],uv=[],indices=[],n=28;
+    const verts=[],uv=[],indices=[],n=52;
     // Полый корпус, конусность у днища и двойной завальцованный верхний кант.
     const levels=[[.18,.86,.80],[.23,.89,.86],[.53,1,1],[B.h-.16,1,1],[B.h-.14,1.024,1.025],[B.h-.106,1.024,1.025],[B.h-.10,.98,.97],[B.h-.21,.98,.97]];
     levels.forEach(([y,sw,sd],k)=>{
+      const r=.081,arc=Math.PI*r/2,flatX=B.w*sw-2*r,flatZ=B.d*sd-2*r;
+      const offsets=[0,arc+flatX,2*arc+flatX+flatZ,3*arc+2*flatX+flatZ];
+      const perimeter=4*arc+2*(flatX+flatZ);
       for(let j=0;j<=n;j++){
-        const c=Math.floor(j%n/7),t=c*Math.PI/2+(j%7)*Math.PI/12,r=.071;
-        verts.push(Math.cos(t)*r+([1,2].includes(c)?-1:1)*(B.w*.5*sw-r),y,Math.sin(t)*r+(c<2?1:-1)*(B.d*.5*sd-r));uv.push(j/n,y/B.h);
+        const c=Math.floor(j%n/13),fraction=(j%13)/12,t=(c+fraction)*Math.PI/2;
+        verts.push(Math.cos(t)*r+([1,2].includes(c)?-1:1)*(B.w*.5*sw-r),y,Math.sin(t)*r+(c<2?1:-1)*(B.d*.5*sd-r));
+        uv.push(j===n?1:(offsets[c]+fraction*arc)/perimeter,y/B.h);
         if(k&&j){const v=k*(n+1)+j;indices.push(v-n-2,v-1,v,v-n-2,v,v-n-1)}
       }
     });
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(verts,3));geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();obj(geo,shell,p,0,0,0);
     for(const s of [-1,1]){
-      rounded(p,s*B.w*.25,B.h-.058,0,B.w*.5+.014,.085,B.d+.053,.034,M.lid).rotation.z=-s*.012;
-      for(let i=0;i<3;i++)rounded(p,s*(.15+i*.21),B.h-.002,-.018,.046,.031,B.d*.76,.012,M.lid);
+      const leaf=node(s*(B.w*.25+.002),B.h-.078,0,0,p);
+      const lidSurface=material('#414b40',.14,.70);
+      const lid=housing(leaf,0,0,0,[[-.019,B.w*.5-.004,B.d+.039,.044],
+        [-.009,B.w*.5+.002,B.d+.05,.045],[.017,B.w*.5+.002,B.d+.05,.045],
+        [.027,B.w*.5-.015,B.d+.034,.042],[.049,B.w*.5-.108,B.d-.056,.052]],lidSurface);
+      lid.rotation.x=-Math.PI/2;
+      for(let i=-1;i<=1;i++){
+        const rib=rounded(leaf,i*.19,.052,-.006,.052,B.d*.74,.015,.024,lidSurface);
+        rib.rotation.x=-Math.PI/2
+      }
       const f=B.d/2+.027;
       tube(p,[[s*.49,B.h-.11,f],[s*.49,B.h-.15,f+.021],[s*.31,B.h-.15,f+.021],[s*.31,B.h-.11,f]],.013,metal);
       const hinge=cyl(p,s*.59,B.h-.105,-B.d*.5,.026,.19,steel);hinge.rotation.z=Math.PI/2;
@@ -174,7 +413,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
         const x=s*(B.w/2-.13),z=sz*(B.d/2-.12);box(p,x,.194,z,.12,.025,.12,metal);
         for(const offset of [-.044,.044])box(p,x+offset,.143,z,.015,.105,.08,metal);
         cyl(p,x,.097,z,.094,.073,M.rubber).rotation.z=Math.PI/2;cyl(p,x,.097,z,.04,.099,steel).rotation.z=Math.PI/2;
-        rounded(p,s*(B.w/2-.09),.75,sz*(B.d*.5+.004),.044,.79,.028,.012,shell)
+        rounded(p,s*(B.w/2-.09),.846,sz*(B.d*.5-.001),.048,.63,.023,.011,shell)
       }
     }
   }
@@ -208,7 +447,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
           box(g,0,.007,0,.034,.012,.029,M.lid,false).rotation.y=.28;
           box(g,.026,.004,.013,.017,.006,.012,M.black,false);break;
         default:
-          bar(g,[-.031,.003,.028],[-.007,.006,-.012],.0027,M.rubber);bar(g,[-.007,.006,-.012],[.043,.003,-.030],.0027,M.rubber);bar(g,[.043,.003,-.030],[.055,.003,-.031],.0015,copper)
+          tube(g,[[-.031,.003,.028],[-.021,.004,.002],[-.007,.006,-.012],[.019,.004,-.026],[.043,.003,-.030]],.0027,M.rubber,18);bar(g,[.043,.003,-.030],[.055,.003,-.031],.0015,copper)
       }
     }
   }
@@ -224,17 +463,38 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
   const rubber=material('#31342f',.04,.69,{side:T.DoubleSide,emissive:0x585b55,emissiveIntensity:.38});
   const basket=material('#515550',.43,.52,{side:T.DoubleSide,emissive:0x6f726a,emissiveIntensity:.38});
   const bolt=material('#93958c',.40,.49,{emissive:0x96978d,emissiveIntensity:.44});
-  function lathe(p,key,profile,mat){
-    const geo=geometry(key,()=>new T.LatheGeometry(profile.map(([r,h])=>new T.Vector2(r,h)),80));
+  function lathe(p,key,profile,mat,smooth=false){
+    const geo=geometry(key,()=>{
+      const curve=profile.map(([r,h])=>new T.Vector3(r,h,0));
+      const points=smooth?new T.CatmullRomCurve3(curve,false,'centripetal').getPoints(profile.length*2):curve;
+      return new T.LatheGeometry(points.map(v=>new T.Vector2(Math.max(0,v.x),v.y)),smooth?128:96)
+    });
     return obj(geo,mat,p,0,0,0)
+  }
+  function subwoofer(parent){
+    // Мембрана утоплена относительно фланца, вся лицевая поверхность открыта перед панелью.
+    lathe(parent,'sub-paper',[[.062,.014],[.087,.012],[.124,.021],[.161,.032],[.194,.040],[.207,.044]],paper,true);
+    lathe(parent,'sub-cap',[[0,.038],[.026,.036],[.047,.027],[.062,.014]],cap,true);
+    lathe(parent,'sub-roll',[[.205,.044],[.210,.050],[.219,.056],[.227,.055],[.234,.048],[.238,.039]],rubber,true);
+    lathe(parent,'sub-frame',[[.233,.038],[.239,.041],[.252,.041],[.255,.036],[.255,.004],[.249,0]],basket);
+    for(let j=0;j<8;j++){
+      const a=(j+.5)*TAU/8;cyl(parent,.246*Math.cos(a),.042,.246*Math.sin(a),.005,.003,bolt)
+    }
   }
   function driver(parent,i,height){
     const r=F.speakerRadius,k=r/.145,assembly=node(0,height,0,0,parent);assembly.scale.setScalar(k);
-    const cone=node(0,0,0,0,assembly);cone.name='Диффузор '+(i+1);cones[i]={cone,k};excluded.add(cone);
+    const cone=node(0,0,0,0,assembly);cone.name='Диффузор '+(i+1);excluded.add(cone);
+    // Наружный профиль в тех же локальных метрах, что и обод, корзина и магнит ниже.
+    const outline=[[-.010,.121],[-.006,.129],[-.004,.143],[-.001,.145],[.004,.145],
+      [.007,.140],[.013,.128],[.069,.065],[.079,.074],[.089,.074],[.090,.063],[.113,.059]];
+    const bands=outline.slice(1).map(([y,r],j)=>({
+      lo:height+outline[j][0]*k,hi:height+y*k,r0:outline[j][1]*k,r1:r*k
+    }));
+    cones[i]={cone,k,x:parent.position.x,z:parent.position.z,bands};
     // В покое подвижная часть имеет нулевое смещение. Дальше меняется только её локальная Y.
-    lathe(cone,'cap',[[0,.011],[.010,.012],[.019,.015],[.026,.020],[.030,.028],[.032,.033]],cap);
-    lathe(cone,'paper',[[.032,.033],[.044,.030],[.05,.027],[.053,.028],[.063,.023],[.071,.020],[.074,.0205],[.083,.013],[.094,.008],[.098,.0078],[.114,-.003]],paper);
-    lathe(assembly,'roll',[[.112,-.003],[.115,-.006],[.118,-.009],[.121,-.010],[.124,-.008],[.128,-.003],[.131,-.002]],rubber);
+    lathe(cone,'cap',[[0,.011],[.010,.012],[.019,.015],[.026,.020],[.030,.028],[.032,.033]],cap,true);
+    lathe(cone,'paper',[[.032,.033],[.044,.030],[.05,.027],[.053,.028],[.063,.023],[.071,.020],[.074,.0205],[.083,.013],[.094,.008],[.098,.0078],[.114,-.003]],paper,true);
+    lathe(assembly,'roll',[[.112,-.003],[.115,-.006],[.118,-.009],[.121,-.010],[.124,-.008],[.128,-.003],[.131,-.002]],rubber,true);
     lathe(assembly,'rim',[[.128,.003],[.129,-.004],[.143,-.004],[.145,-.001],[.145,.004],[.14,.007],[.132,.007]],basket);
     lathe(assembly,'magnet',[[.036,.074],[.054,.07],[.062,.073],[.063,.079],[.063,.108],[.059,.113],[0,.113]],black);
     lathe(assembly,'magnet-plate',[[.041,.068],[.061,.068],[.064,.072],[.064,.077],[.044,.077]],bolt);
@@ -249,7 +509,30 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       cyl(parent,x*.67,R.height-.016,z*.67,.015,.031,M.iron);cyl(parent,x,height+.011*k,z,.006,.017,bolt)
     }
     box(assembly,.061,.079,0,.023,.020,.036,black);
-    tube(parent,[[.068*k,height+.075*k,.009],[.16*k,height+.145,.022],[.14*k,height+.28,.051],[.093*k,R.height-.049,.048]],.0031,M.rubber)
+    tube(parent,[[.068*k,height+.075*k,.009],[.16*k,height+.145,.022],[.14*k,height+.28,.051],[.093*k,R.height-.049,.048]],.0031,M.rubber,64)
+  }
+  function blocksVisitor(x,z,eye){
+    const headRadius=.102,shoulderRadius=.15,shoulderY=eye-.17;
+    const headY=eye+C.camera.stepHeight,top=headY+headRadius;
+    for(const {x:sx,z:sz,k,bands} of cones){
+      if(top<bands[0].lo)continue;
+      const d=Math.hypot(x-sx,z-sz);
+      if(d>.145*k+shoulderRadius)continue;
+      for(const {lo,hi,r0,r1} of bands){
+        if(top<lo)break;
+        // Проверяем наружный профиль на высоте плеч и головы.
+        const rAt=y=>r0+(r1-r0)*T.MathUtils.clamp((y-lo)/(hi-lo),0,1);
+        if(shoulderY>=lo&&d<Math.max(r0,rAt(shoulderY))+shoulderRadius)return true;
+        if(headY>=lo&&d<Math.max(r0,rAt(headY))+headRadius)return true;
+        if(headY>=hi)continue;
+        // Сферическая верхушка головы может коснуться кромки под углом.
+        const dr=r1-r0,dh=hi-lo;
+        const t=T.MathUtils.clamp(((d-r0)*dr+(headY-lo)*dh)/(dr*dr+dh*dh),0,1);
+        if(Math.hypot(Math.max(0,d-r0-t*dr),headY-lo-t*dh)<headRadius)return true;
+        if(headY<lo&&Math.hypot(Math.max(0,d-r0),lo-headY)<headRadius)return true
+      }
+    }
+    return false
   }
   function setConeAmplitude(i,sample){
     const item=cones[i];if(!item||!Number.isFinite(sample))return;
@@ -277,8 +560,8 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     })
   }
   function server(p,S){
-    rounded(p,0,S.base+S.h/2,0,S.w,S.h,S.d,.015,M.rack);
-    const faces=[0,1,2].map(i=>material('#fff',.23,.62,{map:faceMap(i)})),panel=new T.PlaneGeometry(S.w-.065,.087);
+    rounded(p,0,S.base+S.h/2,0,S.w,S.h,S.d,.015,material('#343835',.13,.9));
+    const faces=[0,1,2].map(i=>material('#b9bcb5',.09,.87,{map:faceMap(i)})),panel=new T.PlaneGeometry(S.w-.065,.087);
     for(const x of [-1,1])for(const z of [-1,1])box(p,x*(S.w/2-.014),S.base+S.h/2,z*(S.d/2+.003),.023,S.h-.025,.024,basket);
     const leds=new T.InstancedMesh(new T.BoxGeometry(.010,.005,.003),new T.MeshBasicMaterial({color:0xffffff}),15);p.add(leds);
     for(let i=0;i<15;i++){
@@ -309,5 +592,5 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     }
     return changed
   }
-  return {poster,tag,divider,fence,container,debris,driver,server,setConeAmplitude,indicators,excluded}
+  return {workstation,subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,setConeAmplitude,indicators,excluded}
 };
