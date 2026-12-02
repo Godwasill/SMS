@@ -18,28 +18,29 @@ button{border:0;cursor:pointer}
 button.pill:hover,a.pill:hover{background:#3c3d3a}
 button:focus-visible,a:focus-visible{outline:2px solid #d5eca0;outline-offset:3px}
 svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
-#audioControls{position:absolute;right:var(--edge);bottom:var(--edge);pointer-events:auto}
-.volumeWrap{position:relative;width:194px;height:32px;display:flex;align-items:center;justify-content:center;pointer-events:auto}
-.volumeZero{position:absolute;left:0;width:19px;height:10px;border:2px solid #fff;border-radius:20px;pointer-events:none}
-#audioVolume{appearance:none;-webkit-appearance:none;margin:0 0 0 19px;width:175px;height:28px;cursor:pointer;background:transparent;outline:none;touch-action:none}
-#audioVolume::-webkit-slider-runnable-track{height:2px;background:#fff;border-radius:2px}
+#leftControls{position:absolute;left:var(--edge);top:var(--edge);width:max-content}
+#audioControls{position:absolute;left:0;right:0;top:34px;min-width:0;pointer-events:auto}
+.volumeWrap{position:relative;width:100%;height:24px;display:flex;align-items:center;justify-content:center;pointer-events:auto}
+.volumeWrap::before{content:'';position:absolute;left:10px;right:10px;top:50%;height:1px;background:#fff;pointer-events:none}
+.volumeZero{position:absolute;left:0;top:50%;transform:translateY(-50%);width:20px;height:10px;box-sizing:border-box;border:1.5px solid #fff;border-radius:20px;pointer-events:none}
+#audioVolume{position:relative;z-index:1;appearance:none;-webkit-appearance:none;box-sizing:border-box;margin:0;padding:0;border:0;width:100%;height:24px;cursor:pointer;background:transparent;outline:none;touch-action:none}
+#audioVolume::-webkit-slider-runnable-track{height:2px;background:transparent;border-radius:2px}
 #audioVolume::-webkit-slider-thumb{appearance:none;-webkit-appearance:none;width:20px;height:10px;border:0;background:#fff;border-radius:20px;margin-top:-4px}
-#audioVolume::-moz-range-track{height:2px;background:#fff;border-radius:2px}
+#audioVolume::-moz-range-track{height:2px;background:transparent;border-radius:2px}
 #audioVolume::-moz-range-thumb{width:20px;height:10px;border:0;background:#fff;border-radius:20px}
 #audioVolume:focus-visible{outline:1px dotted #fff;outline-offset:4px}
 #audioControls:empty{display:none}
 #center{position:absolute;left:50%;bottom:var(--edge);transform:translateX(-50%);display:grid;justify-items:center;gap:8px}
 #action,#pause{display:inline-flex;align-items:center;justify-content:center;box-sizing:border-box;width:max-content;min-width:0;height:32px;min-height:32px;padding:0 12px;gap:5px;white-space:nowrap;border-radius:999px;pointer-events:auto;font:500 12px/13px Arial,sans-serif;letter-spacing:0;box-shadow:none;color:#fff}
-#pause{position:absolute;left:var(--edge);top:var(--edge);border:1px solid #fff;background:transparent}
+#pause{border:1px solid #fff;background:transparent}
 #action{background:#000;border:1px solid #000;white-space:nowrap}
 #action span{white-space:nowrap;flex:none}
 #action kbd{flex:none;font:600 11px/14px Arial,sans-serif;border:1px solid #777;border-radius:3px;padding:0 2px}
 #note{position:absolute;bottom:calc(var(--edge) + 56px);left:50%;transform:translateX(-50%);font-size:13px;text-align:center;color:white;text-shadow:0 1px 6px #000,0 0 12px #000;max-width:85vw}
 #veil{position:absolute;inset:0;background:#050505;opacity:0;pointer-events:none}
 #site{position:fixed;inset:0;background:#0005;display:grid;place-items:center;padding:0}
-.dialog{width:80vw;max-width:80vw;height:80vh;height:80dvh;max-height:80dvh;position:relative;display:flex;flex-direction:column;background:#181918;border-radius:12px;overflow:hidden;color:white;box-shadow:0 20px 80px #0007}
-#close{position:absolute;z-index:2;right:10px;top:10px;border-radius:50%;background:#151515d9;border:1px solid #ffffff55;color:#fff;width:32px;height:32px;display:grid;place-items:center;flex:none;box-shadow:none}
-#close svg{width:15px;height:15px}
+.dialog{width:min(92vw,116.34vh);width:min(92vw,116.34dvh);height:80vh;height:80dvh;max-height:80dvh;position:relative;display:flex;flex-direction:column;background:#181918;border-radius:12px;overflow:hidden;color:white;box-shadow:0 20px 80px #0007}
+.dialog:focus{outline:none}
 #frameWrap{flex:1;min-height:0;display:grid;place-items:center;background:#20211f}
 #frameWrap iframe{width:100%;height:100%;border:0;background:white}
 #frameMsg{margin:24px;text-align:center;max-width:28em;line-height:1.5;color:#d4d5d1}
@@ -53,8 +54,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 <canvas id="scene" tabindex="0" aria-label="Пространство выставки. WASD или стрелки — движение, мышь — обзор, E — действие."></canvas>
 <div id="veil"></div>
 <div id="ui" hidden>
-  <div id="audioControls" hidden></div>
-  <button id="pause" title="Esc — освободить мышь; клик по сцене — продолжить">Пауза — esc</button>
+  <div id="leftControls"><button id="pause" title="Esc — освободить мышь; клик по сцене — продолжить">Курсор — esc</button><div id="audioControls" hidden></div></div>
   <div id="center">
 
     <button id="action" class="pill" hidden><kbd>E</kbd><span></span></button>
@@ -62,12 +62,12 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
   <span id="note" role="status" hidden></span>
 </div>
 <div id="site" role="dialog" aria-modal="true" aria-label="Сайт Общества сакральной машины" hidden>
-  <div class="dialog"><div id="frameWrap"></div><button id="close" aria-label="Закрыть сайт"><svg viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></svg></button></div>
+  <div class="dialog" tabindex="-1"><div id="frameWrap"></div></div>
 </div>
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=7"></script>
-<script src="./sound.js?v=7"></script>
+<script src="./visual.js?v=8"></script>
+<script src="./sound.js?v=8"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -109,7 +109,7 @@ const ASSETS = {
   textures:{
     wall:'',floor:'' // необязательные внешние карты; по умолчанию — процедурные
   },
-  monitorImage:'', // вписать изображение целиком в стекло экрана
+  monitorImage:'assets/monitor.webp', // вписать изображение целиком в стекло экрана
   screen:{x:-.095,y:.306,z:-.095,glassY:.016,glassZ:.131,w:.445,h:.306,angle:0}, // локально от центра столешницы
   posters:[
     {id:'corridorMain',url:'',x:.37,y:1.79,z:2.479,w:1.07,h:1.40,angle:0,rotation:0,opacity:1,style:0}, // коридор, большой плакат
@@ -118,6 +118,7 @@ const ASSETS = {
     {id:'aboveBin',url:'',x:-3.991,y:1.64,z:4.87,w:.81,h:1.10,angle:Math.PI/2,rotation:0,opacity:1,style:1}, // над ним прожектор
     {id:'entryBack',url:'',x:1.91,y:1.65,z:5.991,w:.70,h:.94,angle:Math.PI,rotation:0,opacity:1,style:0} // у входной двери
   ],
+  // Файлы тегов: assets/graffity/..., плакаты: assets/posters/...
   graffiti:[
     {id:'entryLeft01',url:'',x:-3.987,y:1.05,z:3.80,w:.92,h:.34,angle:Math.PI/2,rotation:-.08,opacity:.65,cover:.28}, // вход, левая стена у сетки
     {id:'entryLeft02',url:'',x:-3.987,y:2.35,z:5.53,w:.75,h:.32,angle:Math.PI/2,rotation:.13,opacity:.5,cover:.4}, // вход, левая стена у двери
@@ -445,7 +446,7 @@ const STATES=Object.freeze({
 const s=STATES,player={state:s.ENTRY,x:V.spawn.x,y:V.stand,z:V.spawn.z,yaw:V.spawn.yaw,pitch:V.spawn.pitch};
 let motion=null,active=false,started=false,dragMode=false,dragId=null,modal=false,
   selected=null,returnPoint=null,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
-let lastMouseMove=performance.now();
+let lastMouseMove=performance.now(),volumeDragging=false;
 const keys=new Set(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 function forwardYaw(a,b){return Math.atan2(-(b.x-a.x),-(b.z-a.z))}
@@ -620,7 +621,7 @@ function move(dt){
   const aisle=player.state===s.AISLE;
   if(aisle){
     const front=Math.abs(sn)>.25?-Math.sign(sn):lastAisleDir,right=co<-.20?-1:1;
-    tx=Math.sign(side*right+along*front)*V.sideSpeed
+    tx=Math.sign(side*right+along*front)*(keys.has('KeyQ')?V.sideSpeed*(V.fastSpeed/V.walkSpeed):V.sideSpeed)
   }else{
     if(player.state!==s.ENTRY&&player.state!==s.HALL)return;
     const speed=(keys.has('KeyQ')?V.fastSpeed:V.walkSpeed)/Math.max(1,Math.hypot(side,along));
@@ -692,7 +693,7 @@ function copySeed(){
   else fallback();
 }
 function chooseAction(){
-  if(motion||modal||!active)return null;
+  if(motion||modal||(!active&&![s.SIT,s.LIE].includes(player.state)))return null;
   switch(player.state){
     case s.DESK:{
       ray.setFromCamera(screenCenter,cam);
@@ -729,23 +730,28 @@ let noteTimer=null;
 function flash(message,ms=2800){if(meditationView())return;el('note').textContent=message;el('note').hidden=false;clearTimeout(noteTimer);noteTimer=setTimeout(()=>el('note').hidden=true,ms)}
 // Скрывается только подсказка, а не само действие на E.
 function meditationView(){return [s.SIT,s.LIE].includes(player.state)||(motion&&[s.SIT,s.LIE].includes(motion.next));}
+function meditationControlsVisible(now=performance.now()){
+  return !modal&&!motion&&[s.SIT,s.LIE].includes(player.state)&&(volumeDragging||now-lastMouseMove<V.standHintIdle*1000);
+}
 function actionVisible(now=performance.now()){
-  if(!current||!active||modal||meditationView())return false;
+  if(!current||modal)return false;
+  if(meditationView())return meditationControlsVisible(now);
+  if(!active)return false;
   return current.label!=='Встать'||now-lastMouseMove<V.standHintIdle*1000;
 }
+function pauseVisible(){return !modal&&(!meditationView()||meditationControlsVisible())}
 function updateUI(){
-  el('pause').hidden=modal||meditationView();
-  el('audioControls').hidden=modal||!!motion||![s.SIT,s.LIE].includes(player.state);
+  el('pause').hidden=!pauseVisible();
+  el('audioControls').hidden=!meditationControlsVisible();
   if(meditationView())el('note').hidden=true;
-  el('pause').textContent='Пауза — esc';
-  el('pause').title=active?'Пауза — Esc':'Клик — продолжить осмотр';
+  el('pause').title=active?'Курсор — Esc':'Клик — продолжить осмотр';
   el('action').hidden=!actionVisible();
   if(current)el('action').querySelector('span').textContent=current.label;
 }
 function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch+restPitchOffset,player.yaw+restYawOffset,0,'YXZ');cam.updateMatrixWorld()}
-function invoke(){if(!active||motion||modal)return;syncCamera();const a=chooseAction();if(a)a.fn()}
+function invoke(){if(motion||modal)return;const wasActive=active;if(!wasActive&&![s.SIT,s.LIE].includes(player.state))return;syncCamera();const a=chooseAction();if(a){a.fn();if(!wasActive&&motion)engage()}}
 function pause(){
-  resetInput();keys.clear();dragId=null;active=false;dragMode=false;current=null;el('note').hidden=true;updateUI()
+  resetInput();keys.clear();dragId=null;active=false;dragMode=false;volumeDragging=false;current=null;lastMouseMove=performance.now();el('note').hidden=true;updateUI()
 }
 function stopControl(){
   pause();if(document.pointerLockElement===canvas)document.exitPointerLock()
@@ -778,11 +784,14 @@ function endDrag(){dragId=null}
 canvas.addEventListener('pointerup',endDrag);canvas.addEventListener('pointercancel',endDrag);
 canvas.addEventListener('lostpointercapture',endDrag);
 document.addEventListener('mousemove',e=>{
+  if(e.movementX||e.movementY||document.pointerLockElement!==canvas)lastMouseMove=performance.now();
   if(document.pointerLockElement===canvas||dragMode&&dragId!==null){
-    if(e.movementX||e.movementY)lastMouseMove=performance.now();
     look(e.movementX,e.movementY,dragMode?V.dragSpeed:V.mouseSpeed)
   }
 });
+el('audioControls').addEventListener('pointerdown',()=>{volumeDragging=true;lastMouseMove=performance.now()});
+for(const event of ['pointerup','pointercancel'])window.addEventListener(event,()=>{if(volumeDragging){volumeDragging=false;lastMouseMove=performance.now()}});
+el('audioControls').addEventListener('input',()=>{lastMouseMove=performance.now()});
 const movementKeys=new Set(['KeyQ','KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 window.addEventListener('keydown',e=>{
   if(e.code==='Escape'){if(modal)closeSite();else stopControl();return}
@@ -802,14 +811,13 @@ function openSite(){
   const wrap=el('frameWrap'),frame=document.createElement('iframe');
   frame.title='Сайт Общества сакральной машины';frame.referrerPolicy='strict-origin-when-cross-origin';
   // Загружаем реальный сайт; ограничение frame-ancestors / X-Frame-Options проверяет браузер.
-  frame.addEventListener('load',()=>{try{frame.contentWindow.addEventListener('keydown',e=>{if(e.key==='Escape')closeSite()})}catch{}});
+  frame.addEventListener('load',()=>{try{frame.contentWindow.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeSite()}},true)}catch{}});
   frame.src=ASSETS.site;wrap.replaceChildren(frame);
-  el('site').hidden=false;el('close').focus()
+  el('site').hidden=false;el('site').querySelector('.dialog').focus({preventScroll:true})
 }
 function closeSite(){
   if(!modal)return;el('frameWrap').replaceChildren();el('site').hidden=true;modal=false;el('ui').inert=false;pause();el('pause').focus({preventScroll:true})
 }
-el('close').addEventListener('click',closeSite);
 el('site').addEventListener('click',e=>{if(e.target===el('site'))closeSite()});
 // ────────────────── BLOCK 03 — AUDIO ──────────────────
 // Подключение: window.OSM.audio.connect({activate(),setState(name,detail){…}}).
@@ -883,7 +891,7 @@ function draw(time){
   syncCamera();
   if(!modal){
     current=chooseAction();const label=current?.label??null;
-    if(label!==priorLabel||el('action').hidden===actionVisible()){priorLabel=label;updateUI()}
+    if(label!==priorLabel||el('action').hidden===actionVisible()||el('pause').hidden===pauseVisible()||el('audioControls').hidden===meditationControlsVisible()){priorLabel=label;updateUI()}
   }
   const blind=player.state===s.CRAWL?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
   el('veil').style.opacity=String(blind);

@@ -11,6 +11,7 @@
     delay: { beats: .75, feedback: .36, return: .44 },
     pingpong: { beats: .50, feedback: .47, return: .43 },
     root: 55, lookAhead: .65, schedulerMs: 80,
+    fm: { floatingShare: .10, index: [9,14], ratios: [4,5,6,7,8,5.5,6.5], selfAM: .38 },
     // Наиболее важные параметры композиции. Уменьшение gap = больше событий.
     droneGap: [16,30], droneHold: [39,60], fmGap: [4.5,14], bellGap: [47,90],
     fxGap: [9,24], droneLevel: .15, fmLevel: .038, bellLevel: .040
@@ -59,13 +60,50 @@
       weights[i]*=.48;if(i>=2)weights[0]=Math.min(9,weights[0]+1.8);
       if(i===0){weights[2]+= .23;weights[3]+=.16}lastType=i;
     }
+    // Фразы и цикл должны успеть прозвучать, а не исчезнуть из-за бюджета.
+    // Два гарантированных окна входят в тот же мешок и бюджет, а их время/мотивы зависят от seed.
+    function makeFM(type,t,d){
+      const ratio=choose(ratios),energy=mix(.76,1,d),variant='tone';
+      let pattern=[],phraseLength=0,loops=1;
+      if(type==='single')pattern.push({at:0,pitch:1,life:range(.25,1.25)});
+      else{
+        const count=type==='cycle'?5+Math.floor(r()*2):4+Math.floor(r()*3);
+        const intervals=[1,9/8,7/6,4/3,11/8,3/2,8/7,5/4];
+        const motif=[1,choose(intervals.slice(1)),1,choose(intervals.slice(1)),choose([1,9/8,4/3]),1];
+        const rhythm=choose([[2,2,4,2,3,4],[3,1,4,2,2,4],[2,4,2,3,1,4],[4,2,2,4,2,3]]);
+        let at=0;
+        for(let k=0;k<count;k++){
+          const gap=step*rhythm[k%rhythm.length];
+          pattern.push({at,pitch:motif[k%motif.length],life:Math.min(gap*.78,range(.25,.65))});at+=gap;
+        }
+        if(type==='cycle'){
+          // Повтор мотива в пределах квадрата и затем ещё в следующем квадрате.
+          const repeatAt=beat*8;
+          pattern=pattern.concat(pattern.map((n,k)=>({...n,at:n.at+repeatAt,pitch:k===2&&r()<.5?n.pitch*9/8:n.pitch})));
+          phraseLength=beat*16;loops=choose([2,2,3]);
+        }else phraseLength=quant(at);
+      }
+      const tail=Math.max(...pattern.map(v=>v.at+v.life)),span=(loops-1)*phraseLength+tail+1.5;
+      return {ratio,energy,variant,pattern,phraseLength,loops,span,kind:type};
+    }
+    const clear=(t,span)=>!foreground.some(e=>t<e.t+e.span+2&&t+span+2>e.t);
+    function reserve(type,t){
+      t=quant(t);const spec=makeFM(type,t,density(t));
+      if(t+spec.span>C.duration-4||occupied+spec.span>limit||!clear(t,spec.span))return false;
+      add('fm',t,spec);commitBag(type);occupied+=spec.span;foreground.push(out.at(-1));return true;
+    }
+    reserve('phrase',range(14,25));
+    reserve('cycle',range(72,111));
     // Отдельная дорожка среднечастотных колоколов: три голоса, собственный автопан.
-    for(let t=range(39,70);t<C.duration-20;){
+    let bellOccupied=0;
+    for(let t=quant(range(39,70));t<C.duration-20;){
       const life=range(4.2,7.6),span=life+2;
-      if(occupied+span<=limit*.48){add('bells',t,{ratio:choose(ratios),energy:mix(.55,1,density(t)),life,span});occupied+=span;foreground.push(out.at(-1))}
+      if(bellOccupied+span<=limit*.37&&occupied+span<=limit-12&&clear(t,span)){
+        add('bells',t,{ratio:choose(ratios),energy:mix(.55,1,density(t)),life,span});occupied+=span;bellOccupied+=span;foreground.push(out.at(-1));
+      }
       t=quant(t+range(...C.bellGap)*mix(1.25,.90,density(t)));
     }
-    // Фразы FM: ноты на метрической сетке, повтор 1–3 четырёхтактовых квадрата.
+    // Остальные события — взвешенный мешок, пуассоновские интервалы, Битти и Евклид.
     while(t<C.duration-24){
       const d=density(t),b=Math.floor(t/(beat*32));
       if(b!==block){block=b;mode=r()<.45?0:1;pulses=2+Math.floor(d*3+r()*2);rotation=Math.floor(r()*16)}
@@ -73,20 +111,12 @@
       if(t>=C.duration-24)break;
       const n=Math.round(t/step),accepted=mode?beatty(t,rotation)||r()<.30:euclid(n,pulses,16,rotation)||r()<.34;
       if(!accepted||t<lastEnd+2)continue;
-      const type=drawBag(d);if(type==='rest'){commitBag(type);continue;}
-      const ratio=choose(ratios),energy=mix(.55,1,d),variant=r()<.34?'tick':'tone';
-      const pattern=[];let phraseLength=0,loops=1;
-      if(type==='single'){pattern.push({at:0,pitch:1,life:range(.16,1.5)});phraseLength=0}
-      else{
-        const count=3+Math.floor(r()*4);let at=0;
-        const intervals=[1,9/8,7/6,4/3,11/8,3/2,8/7,5/4];
-        for(let k=0;k<count;k++){pattern.push({at,pitch:choose(intervals),life:range(.20,1.25)});at+=step*choose([2,3,4,6,8]);}
-        phraseLength=type==='cycle'?beat*16:quant(at);loops=type==='cycle'?choose([2,2,3]):1;
-      }
-      const tail=Math.max(...pattern.map(v=>v.at+v.life));
-      const span=(loops-1)*phraseLength+tail+1.5;
-      if(t+span>C.duration-4||occupied+span>limit||foreground.some(e=>t<e.t+e.span+2&&t+span+2>e.t))continue;
-      add('fm',t,{ratio,energy,variant,pattern,phraseLength,loops,span,kind:type});commitBag(type);occupied+=span;lastEnd=t+span;foreground.push(out.at(-1));
+      let type=drawBag(d);if(type==='rest'){commitBag(type);continue;}
+      // Если длинная форма больше не помещается, проверяем короткую фразу, не пробивая бюджет.
+      let spec=makeFM(type,t,d);
+      if(type==='cycle'&&(occupied+spec.span>limit||!clear(t,spec.span))){type='phrase';spec=makeFM(type,t,d)}
+      if(t+spec.span>C.duration-4||occupied+spec.span>limit||!clear(t,spec.span))continue;
+      add('fm',t,spec);commitBag(type);occupied+=spec.span;lastEnd=t+spec.span;foreground.push(out.at(-1));
     }
     // Изменения посылов — отдельный метрический поток, не новые ноты.
     for(let t=0;t<C.duration-24;t=quant(t+range(...C.fxGap))){
@@ -101,11 +131,16 @@
     const list=[];
     for(const e of events){
       if(e.type!=='fm'){list.push(e);continue}
-      const r=prng(e.seed),root=C.root*e.ratio*[2,3,4,5][Math.floor(r()*4)];
+      const r=prng(e.seed),root=C.root*e.ratio*[1,1,1.25,1.5][Math.floor(r()*4)];
       for(let loop=0;loop<e.loops;loop++)for(const [j,n] of e.pattern.entries()){
-        list.push({...e,type:'fmNote',t:e.t+loop*e.phraseLength+n.at,frequency:root*n.pitch*(loop&&r()<.18?9/8:1),life:n.life,seed:hash(e.seed,loop*17+j+1)});
+        list.push({...e,type:'fmNote',t:e.t+loop*e.phraseLength+n.at,frequency:root*n.pitch*(loop&&j%5===3&&r()<.28?9/8:1),life:n.life,seed:hash(e.seed,loop*17+j+1)});
       }
     }
+    // Ровно ближайшее к 10% число нот основного FM за цикл, без зависимости от FPS.
+    const fm=list.filter(e=>e.type==='fmNote');
+    const shuffled=fm.slice().sort((a,b)=>hash(a.seed,0x768be531)-hash(b.seed,0x768be531));
+    const floating=new Set(shuffled.slice(0,Math.round(fm.length*C.fm.floatingShare)));
+    for(const e of fm)e.fmStyle=floating.has(e)?'floating':'harmonic';
     return list.sort((a,b)=>a.t-b.t);
   }
   const gain=(ctx,value=1)=>{const n=ctx.createGain();n.gain.value=value;return n};
@@ -163,7 +198,7 @@
       l.connect(merge,0,0);r.connect(merge,0,1);merge.connect(ret).connect(mixBus);fxIns.push(input);wet.push(ret);
     }
     const families=['drone','fm','bells'].map((_,i)=>{
-      const input=gain(ctx),dry=gain(ctx,[.87,.70,.73][i]);let source=input;
+      const input=gain(ctx),dry=gain(ctx,[.87,.82,.73][i]);let source=input;
       if(i>0){const c=ctx.createDynamicsCompressor(),l=ctx.createDynamicsCompressor();
         c.threshold.value=-28;c.knee.value=9;c.ratio.value=4;c.attack.value=.004;c.release.value=.18;
         l.threshold.value=-15;l.knee.value=0;l.ratio.value=20;l.attack.value=.001;l.release.value=.10;
@@ -226,11 +261,37 @@
     }
     releaseNodes([carrier,mod,amount,a,p,vowel,color,direct,lp],carrier,end);
   }
+  // Freakmod: гармонический FM с фиксированными частотами, высокий modulation index,
+  // плюс собственный сигнал как AM (аналог modGain -> oscGain.gain в референсе).
+  // Индекс меняется только по короткой огибающей, без медленного плавания высоты/ratio.
+  function harmonicFM(ctx,bus,t,life,f,peak,panValue,voiceSeed){
+    if(life<.06)return;
+    const r=prng(voiceSeed),range=(a,b)=>mix(a,b,r()),end=t+life;
+    const ratio=C.fm.ratios[Math.floor(r()*C.fm.ratios.length)],fm=f*ratio;
+    const index=Math.min(range(...C.fm.index),ctx.sampleRate*.37/fm),carrier=osc(ctx,f,t,end),mod=osc(ctx,fm,t,end);
+    const amount=gain(ctx,0),selfAM=gain(ctx,C.fm.selfAM),shape=gain(ctx,.64),amp=gain(ctx,0),pan=panner(ctx,panValue);
+    // Классический индекс фазовой модуляции: отклонение частоты = index * fm.
+    // Отрицательная мгновенная частота осциллятора здесь часть FM, а не LFO/glide.
+    mod.connect(amount).connect(carrier.frequency);carrier.connect(shape);carrier.connect(selfAM).connect(shape.gain);
+    const lp=filt(ctx,'lowpass',Math.min(3500,range(1800,2800)),.78),vowel=filt(ctx,'bandpass',clamp(f*ratio*range(1.2,2.1),250,1900),range(1.8,3.2));
+    const direct=gain(ctx,.72),color=gain(ctx,.28);
+    shape.connect(direct).connect(lp);shape.connect(vowel).connect(color).connect(lp);lp.connect(amp).connect(pan).connect(bus);
+    const attack=Math.min(.022,life*.16),release=Math.min(.11,life*.29),decay=Math.min(.085,life*.25);
+    amount.gain.setValueAtTime(fm*index*.72,t);amount.gain.linearRampToValueAtTime(fm*index,t+attack);
+    amount.gain.exponentialRampToValueAtTime(fm*index*.62,t+attack+decay);
+    amount.gain.setValueAtTime(fm*index*.62,Math.max(t+attack+decay,end-release));
+    amount.gain.linearRampToValueAtTime(fm*index*.35,end);
+    amp.gain.setValueAtTime(0,t);amp.gain.linearRampToValueAtTime(peak,t+attack);
+    amp.gain.linearRampToValueAtTime(peak*.68,t+attack+decay);
+    amp.gain.setValueAtTime(peak*.68,Math.max(t+attack+decay,end-release));amp.gain.linearRampToValueAtTime(0,end);
+    releaseNodes([carrier,mod,amount,selfAM,shape,amp,pan,lp,vowel,direct,color],carrier,end);
+  }
   function foreground(ctx,bus,event,t,until){
     const r=prng(event.seed),range=(a,b)=>mix(a,b,r()),choose=a=>a[Math.floor(r()*a.length)];
     if(event.type==='fmNote'){
-      const tick=event.variant==='tick',life=Math.min(event.life,until-t-.03);
-      fmVoice(ctx,bus,t,life,event.frequency,choose([1.414,1.732,2.01,2.73]),range(1.8,4.0),C.fmLevel*event.energy*(tick?.66:1)*range(.62,.94),range(-.55,.55),null,event.seed);
+      const life=Math.min(event.life,until-t-.03),peak=C.fmLevel*event.energy*range(.76,.98),pan=range(-.55,.55);
+      if(event.fmStyle==='floating')fmVoice(ctx,bus,t,life,event.frequency,choose([1.414,1.732,2.01,2.73]),range(1.8,4.0),peak,pan,null,event.seed);
+      else harmonicFM(ctx,bus,t,life,event.frequency,peak,pan,event.seed);
     }else{
       const phase=range(0,TAU),f=C.root*event.ratio*choose([4,5,6]);
       const pitches=choose([[1,1.5,1.875],[1,1.3333,1.75],[1,1.4142,2.0]]);
@@ -242,7 +303,7 @@
     for(let i=0;i<3;i++){
       const preferred=Math.floor(r()*4),level=mix(.70,1.08,event.energy);
       for(let j=0;j<4;j++){
-        const value=(j===preferred?mix(.23,.65,r()):mix(.02,.17,r()))*level*(i===0?.70:1);
+        const value=(j===preferred?mix(.23,.65,r()):mix(.02,.17,r()))*level*(i===0?.70:i===1?.72:1);
         // События поставлены заранее, поэтому используем непрерывную автоматизацию.
         const param=graph.families[i].sends[j].gain;
         ramp(param,value,t,duration);
