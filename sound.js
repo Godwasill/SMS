@@ -25,8 +25,8 @@
   const clamp=(x,a,b)=>Math.min(b,Math.max(a,x)), mix=(a,b,t)=>a+(b-a)*t;
   const random32=()=>crypto.getRandomValues(new Uint32Array(1))[0];
   const requested=new URLSearchParams(location.search).get('seed')||new URL(document.baseURI).searchParams.get('seed');
-  const seedInt=requested&&/^[0-9a-f]{1,8}$/i.test(requested)?parseInt(requested,16)>>>0:random32();
-  const seed=seedInt.toString(16).toUpperCase().padStart(8,'0');
+  let seedInt=requested&&/^[0-9a-f]{1,8}$/i.test(requested)?parseInt(requested,16)>>>0:random32();
+  let seed=seedInt.toString(16).toUpperCase().padStart(8,'0');
   // Mulberry32: не зависит от порядка рендеринга сцены и количества посещений зала.
   function prng(s){return ()=>{s=(s+0x6D2B79F5)|0;let t=Math.imul(s^(s>>>15),1|s);t=t+Math.imul(t^(t>>>7),61|t)^t;return ((t^(t>>>14))>>>0)/4294967296}}
   const hash=(a,b)=>Math.imul((a^b)>>>0,0x9e3779b1)>>>0;
@@ -105,7 +105,7 @@
     return out.sort((a,b)=>a.t-b.t||(['fx','drone','fmNote','bells'].indexOf(a.type)-['fx','drone','fmNote','bells'].indexOf(b.type)));
   }
   const cycleSeed=i=>i===0?seedInt:hash(seedInt,Math.imul(i,0x85ebca6b));
-  const plan=planFor(seedInt,0);
+  let plan=planFor(seedInt,0);
   const timeline=events=>events;
   const gain=(ctx,value=1)=>{const n=ctx.createGain();n.gain.value=value;return n};
   const filt=(ctx,type,hz,q=.707)=>{const n=ctx.createBiquadFilter();n.type=type;n.frequency.value=hz;n.Q.value=q;return n};
@@ -142,7 +142,7 @@
     return buf;
   }
   function makeGraph(ctx,output=ctx.destination){
-    const mixBus=gain(ctx),fxIns=[],wet=[];
+    const mixBus=gain(ctx),fxIns=[],wet=[],feedbackNodes=[];
     for(const name of ['chamber','spring']){
       const input=gain(ctx),conv=ctx.createConvolver(),ret=gain(ctx,C[name].return);
       conv.buffer=impulse(ctx,name);conv.normalize=true;
@@ -151,13 +151,13 @@
     // Обычный стереоделей, затем настоящий cross-feedback ping-pong.
     {
       const input=gain(ctx),d=ctx.createDelay(4),fb=gain(ctx,C.delay.feedback),lp=filt(ctx,'lowpass',2900),ret=gain(ctx,C.delay.return);
-      d.delayTime.value=beat*C.delay.beats;input.connect(d);d.connect(lp).connect(fb).connect(d);d.connect(ret).connect(mixBus);
+      feedbackNodes.push(fb);d.delayTime.value=beat*C.delay.beats;input.connect(d);d.connect(lp).connect(fb).connect(d);d.connect(ret).connect(mixBus);
       fxIns.push(input);wet.push(ret);
     }
     {
       const input=gain(ctx),mono=gain(ctx,.5),l=ctx.createDelay(4),r=ctx.createDelay(4),merge=ctx.createChannelMerger(2),
         lf=filt(ctx,'lowpass',3600),rf=filt(ctx,'lowpass',3600),lg=gain(ctx,C.pingpong.feedback),rg=gain(ctx,C.pingpong.feedback),ret=gain(ctx,C.pingpong.return);
-      mono.channelCount=1;mono.channelCountMode='explicit';l.delayTime.value=beat*C.pingpong.beats;r.delayTime.value=beat*C.pingpong.beats;
+      feedbackNodes.push(lg,rg);mono.channelCount=1;mono.channelCountMode='explicit';l.delayTime.value=beat*C.pingpong.beats;r.delayTime.value=beat*C.pingpong.beats;
       input.connect(mono).connect(l);l.connect(lf).connect(lg).connect(r);r.connect(rf).connect(rg).connect(l);
       l.connect(merge,0,0);r.connect(merge,0,1);merge.connect(ret).connect(mixBus);fxIns.push(input);wet.push(ret);
     }
@@ -187,8 +187,9 @@
     // Дополнительный мягкий потолок для редких пиков после компрессора.
     const ceiling=ctx.createWaveShaper(),curve=new Float32Array(2049);
     for(let i=0;i<curve.length;i++){const x=i/1024-1,a=Math.abs(x);curve[i]=Math.sign(x)*(a<=.82?a:.82+.15*Math.tanh((a-.82)/.15))}ceiling.curve=curve;
-    mixBus.connect(hp).connect(comp).connect(form).connect(perception).connect(level).connect(master).connect(limiter).connect(ceiling).connect(output);
-    return {families,form,perception,level,master,analyzer,wet};
+    const outputGate=gain(ctx,1);
+    mixBus.connect(hp).connect(comp).connect(form).connect(perception).connect(level).connect(master).connect(limiter).connect(ceiling).connect(outputGate).connect(output);
+    return {families,form,perception,level,master,analyzer,wet,outputGate,dispose(){outputGate.disconnect();for(const n of feedbackNodes)n.disconnect();for(const f of families)f.input.disconnect();}};
   }
   function panner(ctx,where){const p=ctx.createStereoPanner();p.pan.value=where;return p}
   function releaseNodes(nodes,last,t){last.onended=()=>nodes.forEach(n=>{try{n.disconnect()}catch{}})}
@@ -330,6 +331,16 @@
     if(ctx.state!=='running')throw Error('AudioContext не активирован');
     if(state!=='silence'||motion&&motion.to[1]>0)begin();
   }
+  async function restart(value){
+    if(!/^[0-9a-f]{1,8}$/i.test(value))throw Error('Invalid seed');
+    const wasStarted=started;
+    if(timer!==null)clearInterval(timer);timer=null;started=false;
+    const old=graph;seedInt=parseInt(value,16)>>>0;seed=seedInt.toString(16).toUpperCase().padStart(8,'0');
+    plan=planFor(seedInt,0);cyclePlan=timeline(plan);cycle=0;cursor=0;coneEnvelope=0;
+    if(old){const t=clock();old.outputGate.gain.setTargetAtTime(0,t,.035);setTimeout(()=>old.dispose(),350);}
+    if(ctx){graph=makeGraph(ctx);graph.master.gain.value=C.master*volume/C.defaultVolume;analysisBuffer=new Float32Array(graph.analyzer.fftSize);apply(target);}
+    await activate();if(wasStarted)begin();return seed;
+  }
   function setState(next){state=next;motion=null;if(next!=='silence'&&ctx?.state==='running')begin();apply(parameters(next),.07)}
   function beginTransition(next){
     motion={from:target.slice(),to:parameters(next)};
@@ -363,7 +374,7 @@
     for(let ch=0;ch<2;ch++){const a=b.getChannelData(ch);for(const v of a){if(!Number.isFinite(v)){invalid++;continue}peak=Math.max(peak,Math.abs(v));squares+=v*v}}
     return {seconds:d,peak,rms:Math.sqrt(squares/(b.length*2)),invalid};
   }
-  window.OSMSound=Object.freeze({seed,connect,config:C,coneSample,plan:(i=0)=>planFor(cycleSeed(i),i),renderTest});
+  window.OSMSound=Object.freeze({get seed(){return seed},restart,connect,config:C,coneSample,plan:(i=0)=>planFor(cycleSeed(i),i),renderTest});
   window.addEventListener('pointerdown',()=>{if(ctx&&ctx.state!=='running')activate().catch(()=>{})},true);
   window.addEventListener('keydown',()=>{if(ctx&&ctx.state!=='running')activate().catch(()=>{})},true);
 })();

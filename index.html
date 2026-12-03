@@ -21,7 +21,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 #leftControls{position:absolute;left:var(--edge);top:var(--edge);width:max-content}
 #audioControls{position:absolute;left:0;right:0;top:34px;min-width:0;pointer-events:auto}
 .volumeWrap{position:relative;width:100%;height:24px;display:flex;align-items:center;justify-content:center;pointer-events:auto}
-.volumeWrap::before{content:'';position:absolute;left:10px;right:10px;top:50%;height:1px;background:#fff;pointer-events:none}
+.volumeWrap::before{content:'';position:absolute;left:19px;right:0;top:50%;height:1px;background:#fff;pointer-events:none}
 .volumeZero{position:absolute;left:0;top:50%;transform:translateY(-50%);width:20px;height:10px;box-sizing:border-box;border:1.5px solid #fff;border-radius:20px;pointer-events:none}
 #audioVolume{position:relative;z-index:1;appearance:none;-webkit-appearance:none;box-sizing:border-box;margin:0;padding:0;border:0;width:100%;height:24px;cursor:pointer;background:transparent;outline:none;touch-action:none}
 #audioVolume::-webkit-slider-runnable-track{height:2px;background:transparent;border-radius:2px}
@@ -81,7 +81,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
   <div class="techDialog" tabindex="-1">
     <p class="techTitle">Сервисный доступ</p>
     <form id="techForm" class="techGrid" autocomplete="off">
-      <label>Ширина луча <span class="techValue" id="beamValue"></span><input id="beamAngle" type="range" min="18" max="72" step="1"></label>
+      <label>Ширина луча <span class="techValue" id="beamValue"></span><input id="beamAngle" type="range" min="18" max="120" step="1"></label>
       <label>Мощность <span class="techValue" id="powerValue"></span><input id="beamPower" type="range" min="0" max="180" step="1"></label>
       <label>Цвет прожектора<input id="beamColor" type="color" value="#fffcf2"></label>
       <label>SEED<input id="seedInput" type="text" maxlength="8" inputmode="latin" spellcheck="false" placeholder="8HEX"></label>
@@ -92,8 +92,8 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=10"></script>
-<script src="./sound.js?v=10"></script>
+<script src="./visual.js?v=10.1"></script>
+<script src="./sound.js?v=10.1"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -407,12 +407,6 @@ const places=C.places.map((spec,index)=>{
   visual.driver(g,index,spY);
   return {...spec,index,yaw,len,mid,spY}
 });
-for(const x of [-.48,.48]){
-  const z=S.z-.04,h=R.height-.15;
-  for(const dz of [-.74,.74])bar(scene,[S.x+x,h,z+dz],[S.x+x,R.height,z+dz],.006,M.iron);
-  box(scene,S.x+x,h,z,.10,.065,2.15,M.steel);
-  box(scene,S.x+x,h-.04,z,.076,.022,2.08,M.tube)
-}
 // Уличный прожектор над плакатом у бака; локальная ось +Z смотрит в комнату.
 const floodPoster=ASSETS.posters.find(p=>p.id==='aboveBin');
 const flood=node(floodPoster.x+.045,floodPoster.y+floodPoster.h/2+.38,floodPoster.z,floodPoster.angle);
@@ -438,24 +432,28 @@ function spot(from,to,color,intensity,angle,dist,shadow){
 }
 const entryFlood=spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,.90,5.8,true);
 entryLights.push({light:entryFlood,level:entryFlood.intensity});
-const hallControl={angleDeg:44,power:118,color:'#fffcf2'};
+const hallControl={angleDeg:82,power:118,color:'#fffcf2'};
 const parRig=node(S.x,R.height-.16,S.z);
 const yokeMat=material('#121413',.18,.84),parMat=material('#0b0c0c',.10,.72),lensMat=material('#e8ebdf',0,.18,{emissive:0xf6f3dd,emissiveIntensity:.10*L.hallLevel});
-const yokeL=obj(new T.BoxGeometry(.02,.20,.02),yokeMat,-.14,0,0,0,parRig),yokeR=obj(new T.BoxGeometry(.02,.20,.02),yokeMat,.14,0,0,0,parRig),yokeBar=obj(new T.CylinderGeometry(.014,.014,.30,18),yokeMat,0,.10,0,Math.PI/2,parRig);
+obj(new T.BoxGeometry(.02,.20,.02),yokeMat,parRig,-.14,0,0);
+obj(new T.BoxGeometry(.02,.20,.02),yokeMat,parRig,.14,0,0);
+const yokeBar=obj(new T.CylinderGeometry(.014,.014,.30,18),yokeMat,parRig,0,.10,0);yokeBar.rotation.z=Math.PI/2;
 const parBody=node(0,-.08,0,0,parRig);
-obj(new T.CylinderGeometry(.15,.18,.28,28,1,true),parMat,0,0,0,0,parBody);
-obj(new T.CylinderGeometry(.08,.08,.028,28),parMat,0,.125,0,0,parBody);
-obj(new T.CylinderGeometry(.168,.168,.016,28),parMat,0,-.14,0,0,parBody);
-obj(new T.CylinderGeometry(.132,.150,.018,28),lensMat,0,-.146,0,0,parBody);
+obj(new T.CylinderGeometry(.15,.18,.28,28,1,true),parMat,parBody,0,0,0);
+obj(new T.CylinderGeometry(.08,.08,.028,28),parMat,parBody,0,.125,0);
+obj(new T.CylinderGeometry(.168,.168,.016,28),parMat,parBody,0,-.14,0);
+obj(new T.CylinderGeometry(.132,.150,.018,28),lensMat,parBody,0,-.146,0,false);
 parRig.updateWorldMatrix(true,true);
 const parSource=parBody.localToWorld(vec(0,-.16,0));
-const hallSpot=spot(parSource.toArray(),[S.x,.05,S.z+.22],L.hallColor,L.hall*L.hallLevel,.77,13,true);
+const hallSpot=spot(parSource.toArray(),[S.x,.05,S.z],L.hallColor,L.hall*L.hallLevel,.77,13,true);
 hallSpot.penumbra=.46;hallSpot.decay=1.5;hallSpot.shadow.radius=6;hallSpot.shadow.focus=.58;
 const hallLights=[{light:hallSpot,get level(){return hallControl.power*L.hallLevel}}];
 function applyHallSpot(){
   hallSpot.color.set(hallControl.color);
   lensMat.emissive.set(hallControl.color);
   hallSpot.angle=T.MathUtils.degToRad(hallControl.angleDeg)*.5;
+  hallSpot.shadow.focus=1;
+  lensMat.emissiveIntensity=.12*hallControl.power/100;
 }
 applyHallSpot();
 // Пакетирование одинаковых неподвижных деталей.
@@ -791,7 +789,7 @@ function updateUI(){
 }
 function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch+restPitchOffset,player.yaw+restYawOffset,0,'YXZ');cam.updateMatrixWorld()}
 function invoke(){if(motion||modal)return;const wasActive=active;if(!wasActive&&![s.SIT,s.LIE].includes(player.state))return;syncCamera();const a=chooseAction();if(a){a.fn();if(!wasActive&&motion)engage()}}
-function controlPanelAccess(){return !motion&&nearSeedScreen()}
+function controlPanelAccess(){return player.state===s.HALL&&!motion&&nearSeedScreen()}
 function syncTechPanel(){
   const angle=el('beamAngle'),power=el('beamPower'),color=el('beamColor');
   if(!angle||!power||!color)return;
@@ -800,7 +798,7 @@ function syncTechPanel(){
   color.value=hallControl.color;
   el('beamValue').textContent=Math.round(hallControl.angleDeg)+'°';
   el('powerValue').textContent=Math.round(hallControl.power)+'%';
-  const seedField=el('seedInput'); if(seedField) seedField.placeholder=window.OSMSound?.seed||'8HEX';
+  const seedField=el('seedInput'); if(seedField){seedField.value=window.OSMSound?.seed||'';seedField.placeholder='8HEX';}
 }
 function openTechPanel(){
   if(modal||!controlPanelAccess())return;
@@ -810,8 +808,8 @@ function closeTechPanel(){
   if(modal!=='tech')return;el('techPanel').hidden=true;modal='';el('ui').inert=false;pause();el('pause').focus({preventScroll:true})
 }
 function setHallControlFromUI(){
-  hallControl.angleDeg=Number(el('beamAngle').value)||44; hallControl.power=Number(el('beamPower').value)||0; hallControl.color=el('beamColor').value||'#fffcf2';
-  el('beamValue').textContent=Math.round(hallControl.angleDeg)+'°'; el('powerValue').textContent=Math.round(hallControl.power)+'%'; applyHallSpot(); dirty=true; renderer.shadowMap.needsUpdate=true;
+  hallControl.angleDeg=Number(el('beamAngle').value)||82; hallControl.power=Number(el('beamPower').value)||0; hallControl.color=el('beamColor').value||'#fffcf2';
+  el('beamValue').textContent=Math.round(hallControl.angleDeg)+'°'; el('powerValue').textContent=Math.round(hallControl.power)+'%'; applyHallSpot(); previousRoomMix=-1; dirty=true; renderer.shadowMap.needsUpdate=true;
 }
 
 function pause(){
@@ -887,12 +885,14 @@ el('site').addEventListener('click',e=>{if(e.target===el('site'))closeSite()});
 el('techPanel').addEventListener('click',e=>{if(e.target===el('techPanel'))closeTechPanel()});
 ['beamAngle','beamPower','beamColor'].forEach(id=>el(id).addEventListener('input',setHallControlFromUI));
 el('techForm').addEventListener('submit',e=>{e.preventDefault()});
+el('seedInput').addEventListener('input',e=>e.target.setCustomValidity(''));
 el('seedInput').addEventListener('keydown',e=>{
   if(e.key!=='Enter')return;
   e.preventDefault();
-  const raw=e.currentTarget.value.trim().replace(/[^0-9a-f]/ig,'').toUpperCase();
-  if(!raw)return;
-  const url=new URL(location.href); url.searchParams.set('seed',raw.slice(0,8)); location.href=url.toString();
+  const input=e.currentTarget,raw=input.value.trim().toUpperCase();
+  if(!/^[0-9A-F]{1,8}$/.test(raw)){input.setCustomValidity('Введи от 1 до 8 HEX-символов');input.reportValidity();return;}
+  input.setCustomValidity('');
+  window.OSMSound.restart(raw).then(seed=>{input.value=seed;visual.updateSeed?.(seed);dirty=true;}).catch(err=>{console.error(err);input.setCustomValidity('Не удалось перезапустить звук');input.reportValidity();});
 });
 // ────────────────── BLOCK 03 — AUDIO ──────────────────
 // Подключение: window.OSM.audio.connect({activate(),setState(name,detail){…}}).
@@ -948,7 +948,8 @@ function updateLighting(dt){
     // Локальные лампы не освещают соседнюю комнату, в том числе через щели карты теней.
     for(const {light,level} of entryLights)light.intensity=level*roomMix;
     for(const {light,level} of hallLights)light.intensity=level*(1-roomMix);
-    ambient.intensity=L.hemisphere*lerp(L.hallLevel,1,lightMix);
+    ambient.intensity=L.hemisphere*lerp(L.hallLevel*(.6+.4*hallControl.power/118),1,lightMix);
+    ambient.color.set(L.sky).lerp(hallSpot.color,(1-roomMix)*.18);
     renderer.toneMappingExposure=1.08*lerp(L.hallExposure,1,lightMix);
     previousRoomMix=roomMix;previousLightMix=lightMix;
   }
@@ -978,7 +979,7 @@ function draw(time){
   const lightingChanged=updateLighting(dt);
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
   const view=[cam.position.x,cam.position.y,cam.position.z,cam.rotation.y,cam.rotation.x];
-  if(!document.hidden&&!modal&&(ledChanged||clothChanged||lightingChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||view.some((v,i)=>v!==lastView[i]))){
+  if(!document.hidden&&modal!=='site'&&(ledChanged||clothChanged||lightingChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||view.some((v,i)=>v!==lastView[i]))){
     renderer.render(scene,cam);lastView=view;dirty=false;assetDirty=false
   }
   requestAnimationFrame(draw)

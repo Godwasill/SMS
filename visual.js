@@ -763,6 +763,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       grain(g,w,h,6)
     })
   }
+  let seedLabel=null;
   function server(p,S,seed){
     rounded(p,0,S.base+S.h/2,0,S.w,S.h,S.d,.015,material('#343835',.13,.9));
     const faces=[0,1,2].map(i=>{
@@ -791,6 +792,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
         g.fillStyle='#a0b8a0';g.font='bold 62px monospace';g.fillText(seed,20,95);
         g.fillStyle='rgba(0,0,0,.13)';for(let i=0;i<h;i+=4)g.fillRect(0,i,w,1);
       });
+      seedLabel=label;
       const mat=new T.MeshBasicMaterial({map:label,color:0x929d91,toneMapped:false});
       display=obj(new T.PlaneGeometry(.145,.034),mat,p,.042,y,z+.013,false);
       excluded.add(display);
@@ -805,6 +807,12 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     }
     return display;
   }
+  function updateSeed(value){
+    if(!seedLabel)return;const canvas=seedLabel.image,g=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
+    g.fillStyle='#14221e';g.fillRect(0,0,w,h);g.fillStyle='#728b79';g.font='26px monospace';g.fillText('SEED',20,32);
+    g.fillStyle='#a0b8a0';g.font='bold 62px monospace';g.fillText(value,20,95);
+    g.fillStyle='rgba(0,0,0,.13)';for(let i=0;i<h;i+=4)g.fillRect(0,i,w,1);seedLabel.needsUpdate=true;invalidate();
+  }
   const on=new T.Color('#82a57a'),off=new T.Color('#425942');
   function indicators(time){
     let changed=false;
@@ -814,5 +822,5 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     }
     return changed
   }
-  return {workstation,subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,setConeAmplitude,indicators,excluded}
+  return {workstation,subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,updateSeed,setConeAmplitude,indicators,excluded}
 };
