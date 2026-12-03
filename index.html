@@ -47,6 +47,18 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 #frameMsg a{margin-top:10px;text-decoration:none}
 #boot{position:absolute;inset:0;display:grid;place-items:center;background:#20221f;color:white;text-align:center;padding:24px}
 
+
+#techPanel{position:fixed;inset:0;background:#0007;display:grid;place-items:center;padding:24px}
+#techPanel .techDialog{width:min(92vw,340px);background:#111312;border:1px solid #343934;border-radius:14px;box-shadow:0 20px 80px #0009;padding:16px 16px 14px;color:#f1f4ec}
+#techPanel .techTitle{font:700 13px/1.2 Arial,sans-serif;letter-spacing:.04em;text-transform:uppercase;margin:0 0 12px;color:#d8e7b7}
+#techPanel .techGrid{display:grid;gap:11px}
+#techPanel label{display:grid;gap:5px;font:500 12px/1.2 Arial,sans-serif;color:#e8ebe3}
+#techPanel .techValue{opacity:.8;font-size:11px}
+#techPanel input[type="range"]{width:100%}
+#techPanel input[type="color"]{width:100%;height:34px;padding:0;border:0;border-radius:10px;background:#1f231f}
+#techPanel input[type="text"]{width:100%;height:34px;padding:0 10px;border:1px solid #40463f;border-radius:10px;background:#171a17;color:#fff;font:600 13px/34px monospace;letter-spacing:.06em;text-transform:uppercase}
+#techPanel .techHint{margin-top:10px;font-size:11px;line-height:1.35;color:#b3b7af}
+
 </style>
 </head>
 <body>
@@ -64,10 +76,24 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 <div id="site" role="dialog" aria-modal="true" aria-label="Сайт Общества сакральной машины" hidden>
   <div class="dialog" tabindex="-1"><div id="frameWrap"></div></div>
 </div>
+
+<div id="techPanel" role="dialog" aria-modal="true" aria-label="Пульт управления прожектором" hidden>
+  <div class="techDialog" tabindex="-1">
+    <p class="techTitle">Сервисный доступ</p>
+    <form id="techForm" class="techGrid" autocomplete="off">
+      <label>Ширина луча <span class="techValue" id="beamValue"></span><input id="beamAngle" type="range" min="18" max="72" step="1"></label>
+      <label>Мощность <span class="techValue" id="powerValue"></span><input id="beamPower" type="range" min="0" max="180" step="1"></label>
+      <label>Цвет прожектора<input id="beamColor" type="color" value="#fffcf2"></label>
+      <label>SEED<input id="seedInput" type="text" maxlength="8" inputmode="latin" spellcheck="false" placeholder="8HEX"></label>
+    </form>
+    <div class="techHint">Enter в поле SEED — перезапуск генерации. Закрыть: Esc или клик по фону.</div>
+  </div>
+</div>
+
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=8"></script>
-<script src="./sound.js?v=8"></script>
+<script src="./visual.js?v=10"></script>
+<script src="./sound.js?v=10"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -412,10 +438,26 @@ function spot(from,to,color,intensity,angle,dist,shadow){
 }
 const entryFlood=spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,.90,5.8,true);
 entryLights.push({light:entryFlood,level:entryFlood.intensity});
-const hallLights=[
-  spot([S.x-.32,R.height-.21,S.z+.97],[S.x,.1,S.z],L.hallColor,L.hall*L.hallLevel*.60,1.24,14,true),
-  spot([S.x+.63,R.height-.23,S.z-.91],[S.x,.35,S.z+.14],L.hallColor,L.hall*L.hallLevel*.35,1.34,13,false)
-].map(light=>({light,level:light.intensity}));
+const hallControl={angleDeg:44,power:118,color:'#fffcf2'};
+const parRig=node(S.x,R.height-.16,S.z);
+const yokeMat=material('#121413',.18,.84),parMat=material('#0b0c0c',.10,.72),lensMat=material('#e8ebdf',0,.18,{emissive:0xf6f3dd,emissiveIntensity:.10*L.hallLevel});
+const yokeL=obj(new T.BoxGeometry(.02,.20,.02),yokeMat,-.14,0,0,0,parRig),yokeR=obj(new T.BoxGeometry(.02,.20,.02),yokeMat,.14,0,0,0,parRig),yokeBar=obj(new T.CylinderGeometry(.014,.014,.30,18),yokeMat,0,.10,0,Math.PI/2,parRig);
+const parBody=node(0,-.08,0,0,parRig);
+obj(new T.CylinderGeometry(.15,.18,.28,28,1,true),parMat,0,0,0,0,parBody);
+obj(new T.CylinderGeometry(.08,.08,.028,28),parMat,0,.125,0,0,parBody);
+obj(new T.CylinderGeometry(.168,.168,.016,28),parMat,0,-.14,0,0,parBody);
+obj(new T.CylinderGeometry(.132,.150,.018,28),lensMat,0,-.146,0,0,parBody);
+parRig.updateWorldMatrix(true,true);
+const parSource=parBody.localToWorld(vec(0,-.16,0));
+const hallSpot=spot(parSource.toArray(),[S.x,.05,S.z+.22],L.hallColor,L.hall*L.hallLevel,.77,13,true);
+hallSpot.penumbra=.46;hallSpot.decay=1.5;hallSpot.shadow.radius=6;hallSpot.shadow.focus=.58;
+const hallLights=[{light:hallSpot,get level(){return hallControl.power*L.hallLevel}}];
+function applyHallSpot(){
+  hallSpot.color.set(hallControl.color);
+  lensMat.emissive.set(hallControl.color);
+  hallSpot.angle=T.MathUtils.degToRad(hallControl.angleDeg)*.5;
+}
+applyHallSpot();
 // Пакетирование одинаковых неподвижных деталей.
 function batch(root,skip){
   root.updateWorldMatrix(true,true);const inverse=root.matrixWorld.clone().invert(),groups=new Map();
@@ -444,7 +486,7 @@ const STATES=Object.freeze({
   LIE:'meditation-lying'
 });
 const s=STATES,player={state:s.ENTRY,x:V.spawn.x,y:V.stand,z:V.spawn.z,yaw:V.spawn.yaw,pitch:V.spawn.pitch};
-let motion=null,active=false,started=false,dragMode=false,dragId=null,modal=false,
+let motion=null,active=false,started=false,dragMode=false,dragId=null,modal='',
   selected=null,returnPoint=null,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
 let lastMouseMove=performance.now(),volumeDragging=false;
 const keys=new Set(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
@@ -712,7 +754,6 @@ function chooseAction(){
       if(distance(player,{x:meshX,z:R.fenceZ})<.82&&clearSegment(player,meshFace,'entry'))return action('Пролезть',()=>passMesh(true));
       return null}
     case s.HALL:{
-      if(nearSeedScreen())return action('Скопировать seed',copySeed);
       const gate=distance(player,hallLanding);
       if(gate<1.04&&facing({x:R.holeX,z:curtainZ})>.19)return action('Лечь',()=>lieAtOpening('hall'));
       let best=null,score=Infinity;
@@ -750,6 +791,29 @@ function updateUI(){
 }
 function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch+restPitchOffset,player.yaw+restYawOffset,0,'YXZ');cam.updateMatrixWorld()}
 function invoke(){if(motion||modal)return;const wasActive=active;if(!wasActive&&![s.SIT,s.LIE].includes(player.state))return;syncCamera();const a=chooseAction();if(a){a.fn();if(!wasActive&&motion)engage()}}
+function controlPanelAccess(){return !motion&&nearSeedScreen()}
+function syncTechPanel(){
+  const angle=el('beamAngle'),power=el('beamPower'),color=el('beamColor');
+  if(!angle||!power||!color)return;
+  angle.value=String(Math.round(hallControl.angleDeg));
+  power.value=String(Math.round(hallControl.power));
+  color.value=hallControl.color;
+  el('beamValue').textContent=Math.round(hallControl.angleDeg)+'°';
+  el('powerValue').textContent=Math.round(hallControl.power)+'%';
+  const seedField=el('seedInput'); if(seedField) seedField.placeholder=window.OSMSound?.seed||'8HEX';
+}
+function openTechPanel(){
+  if(modal||!controlPanelAccess())return;
+  modal='tech';stopControl();el('ui').inert=true;syncTechPanel();el('techPanel').hidden=false;el('techPanel').querySelector('.techDialog').focus({preventScroll:true});
+}
+function closeTechPanel(){
+  if(modal!=='tech')return;el('techPanel').hidden=true;modal='';el('ui').inert=false;pause();el('pause').focus({preventScroll:true})
+}
+function setHallControlFromUI(){
+  hallControl.angleDeg=Number(el('beamAngle').value)||44; hallControl.power=Number(el('beamPower').value)||0; hallControl.color=el('beamColor').value||'#fffcf2';
+  el('beamValue').textContent=Math.round(hallControl.angleDeg)+'°'; el('powerValue').textContent=Math.round(hallControl.power)+'%'; applyHallSpot(); dirty=true; renderer.shadowMap.needsUpdate=true;
+}
+
 function pause(){
   resetInput();keys.clear();dragId=null;active=false;dragMode=false;volumeDragging=false;current=null;lastMouseMove=performance.now();el('note').hidden=true;updateUI()
 }
@@ -794,9 +858,10 @@ for(const event of ['pointerup','pointercancel'])window.addEventListener(event,(
 el('audioControls').addEventListener('input',()=>{lastMouseMove=performance.now()});
 const movementKeys=new Set(['KeyQ','KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 window.addEventListener('keydown',e=>{
-  if(e.code==='Escape'){if(modal)closeSite();else stopControl();return}
+  if(e.code==='Escape'){if(modal==='site')closeSite();else if(modal==='tech')closeTechPanel();else stopControl();return}
   if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&e.code==='KeyE'&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();leavePlace();engage();return}
   if(!active||modal||e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='KeyT'&&!e.repeat&&controlPanelAccess()){e.preventDefault();openTechPanel();return}
   if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)invoke();return}
   if(movementKeys.has(e.code)){e.preventDefault();if(!motion)keys.add(e.code)}
 });
@@ -807,7 +872,7 @@ el('action').addEventListener('click',invoke);
 // При захваченной мыши можно регулировать громкость колесом; Esc освобождает курсор для слайдера.
 canvas.addEventListener('wheel',e=>{if(![s.SIT,s.LIE].includes(player.state)||motion||modal)return;const v=el('audioVolume');if(!v)return;e.preventDefault();v.value=String(clamp(Number(v.value)-Math.sign(e.deltaY)*3,0,100));v.dispatchEvent(new Event('input',{bubbles:true}))},{passive:false});
 function openSite(){
-  if(modal)return;modal=true;stopControl();el('ui').inert=true;
+  if(modal)return;modal='site';stopControl();el('ui').inert=true;
   const wrap=el('frameWrap'),frame=document.createElement('iframe');
   frame.title='Сайт Общества сакральной машины';frame.referrerPolicy='strict-origin-when-cross-origin';
   // Загружаем реальный сайт; ограничение frame-ancestors / X-Frame-Options проверяет браузер.
@@ -816,9 +881,19 @@ function openSite(){
   el('site').hidden=false;el('site').querySelector('.dialog').focus({preventScroll:true})
 }
 function closeSite(){
-  if(!modal)return;el('frameWrap').replaceChildren();el('site').hidden=true;modal=false;el('ui').inert=false;pause();el('pause').focus({preventScroll:true})
+  if(modal!=='site')return;el('frameWrap').replaceChildren();el('site').hidden=true;modal='';el('ui').inert=false;pause();el('pause').focus({preventScroll:true})
 }
 el('site').addEventListener('click',e=>{if(e.target===el('site'))closeSite()});
+el('techPanel').addEventListener('click',e=>{if(e.target===el('techPanel'))closeTechPanel()});
+['beamAngle','beamPower','beamColor'].forEach(id=>el(id).addEventListener('input',setHallControlFromUI));
+el('techForm').addEventListener('submit',e=>{e.preventDefault()});
+el('seedInput').addEventListener('keydown',e=>{
+  if(e.key!=='Enter')return;
+  e.preventDefault();
+  const raw=e.currentTarget.value.trim().replace(/[^0-9a-f]/ig,'').toUpperCase();
+  if(!raw)return;
+  const url=new URL(location.href); url.searchParams.set('seed',raw.slice(0,8)); location.href=url.toString();
+});
 // ────────────────── BLOCK 03 — AUDIO ──────────────────
 // Подключение: window.OSM.audio.connect({activate(),setState(name,detail){…}}).
 // activate() вызывается синхронно из жеста. При позднем подключении — из следующего жеста.
