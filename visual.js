@@ -29,25 +29,10 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     const grad=g.createRadialGradient(0,0,0,0,0,1);grad.addColorStop(0,'rgba(63,54,39,'+alpha+')');grad.addColorStop(1,'rgba(63,54,39,0)');
     g.fillStyle=grad;g.fillRect(-1,-1,2,2);g.restore()
   }
-  function floor(g,w,h){
-    g.fillStyle='#928d80';g.fillRect(0,0,w,h);
-    for(let i=0;i<154;i++)stain(g,rnd()*w,rnd()*h,range(8,152),range(6,82),range(.04,.23));
-    for(let i=0;i<260;i++){
-      const x=rnd()*w,y=rnd()*h;
-      stroke(g,[[x,y],[x+9,y+.7],[x+range(18,62),y+range(-3,4)]],pick(['#a8a39166','#63625455']),range(.5,2))
-    }
-    for(let i=1;i<4;i++)stroke(g,[[w*i/4,0],[w*i/4+2,h]],'#5a564833',2);
-    stroke(g,[[0,h*.49],[w,h*.49+2]],'#5a564833',2);grain(g,w,h,13)
-  }
-  function finish(mat,map,url,bump){
-    mat.map?.dispose();mat.map=map;mat.bumpMap=map;mat.bumpScale=bump;mat.needsUpdate=true;
-    loadAsset(url,t=>{mat.map=t;mat.bumpMap=t;mat.needsUpdate=true})
-  }
-  finish(M.floor,canvasTexture(1280,640,floor),ASSETS.textures.floor,.0027);
   // Процедурная окраска: отдельная, воспроизводимая развёртка каждой стены.
   // Никаких растровых ресурсов по умолчанию. Размеры шума заданы в метрах.
   // Свой seed не меняет случайную последовательность остальных объектов сцены.
-  function paintedWall(g,w,h,width,height,wallId){
+  function paintedWall(g,w,h,width,height,wallId,kind="wall"){
     let state=(C.randomSeed^Math.imul(wallId+1,0x9e3779b9))>>>0;
     const random=()=>{state=(Math.imul(state,1664525)+1013904223)>>>0;return state/4294967296};
     const r=(a,b)=>a+(b-a)*random(),choose=a=>a[Math.floor(random()*a.length)];
@@ -65,7 +50,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     // Цветовой слой отдельно от микрорельефа: большие следы валика и кисти,
     // перекрывающие друг друга, с разным возрастом и оттенком.
     const baseColors=[[166,160,147],[169,164,151],[161,162,151],[173,165,151]];
-    const base=baseColors[wallId%baseColors.length];
+    const base=kind==="floor"?[126,124,115]:kind==="ceiling"?[165,163,151]:kind==="hallCeiling"?[231,231,226]:kind==="raw"?[151,143,129]:baseColors[wallId%baseColors.length];
     g.fillStyle=`rgb(${base.join(',')})`;g.fillRect(0,0,w,h);
     const colors=['#b8b3a4','#a3a398','#969b92','#b5ae9e','#92988e','#929b99','#89979a','#a4a69a','#bdb8a8'];
     function patch(x,y,pw,ph,color,alpha){
@@ -91,9 +76,9 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       [[.12,.23,.48,.38,6,.60],[.31,.37,.53,.29,0,.77],[.04,.70,.36,.22,1,.62],[.58,.66,.42,.21,4,.55]],
       [[.03,.49,.25,.31,3,.78],[.28,.35,.29,.45,5,.55],[.49,.51,.32,.29,8,.66],[.74,.18,.22,.37,2,.62],[.39,.79,.35,.14,1,.70]]
     ];
-    for(const [x,y,a,b,col,alpha] of layouts[wallId%4])patch(x*width,y*height,a*width,b*height,colors[col],alpha);
+    if(kind==="wall")for(const [x,y,a,b,col,alpha] of layouts[wallId%4])patch(x*width,y*height,a*width,b*height,colors[col],alpha);
     // Мелкие повторные подкраски только локально, преимущественно у нижних участков.
-    for(let i=0;i<Math.ceil(width*1.4);i++){
+    if(kind==="wall")for(let i=0;i<Math.ceil(width*1.4);i++){
       const x=r(0,width),y=r(.32,height*.91),pw=r(.15,.66),ph=r(.09,.37);
       patch(x,y,pw,ph,choose(colors),r(.12,.34));
     }
@@ -103,18 +88,20 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       // Выветривание обнажает старый слой краски нерегулярными островками.
       const worn=clamp((a*.46+b*.37+c*.17-.65)*3.5,0,.67);
       const mineral=clamp((a*.30+b*.49+c*.21-.73)*7,0,.88);
-      const dirt=Math.pow(y/h,5)*(3+11*v)+Math.max(0,.26-v)*20;
-      const shade=(u-.5)*15+(v-.5)*19+(a-.5)*13+(b-.5)*17+(c-.5)*13+r(-4,4)-dirt;
+      const dirt=(kind==="wall"?Math.pow(y/h,5)*(3+11*v):0)+Math.max(0,.26-v)*20;
+      const contrast=kind==="hallCeiling"?.22:kind==="ceiling"?.68:kind==="raw"?1.30:1;
+      const shade=((u-.5)*15+(v-.5)*19+(a-.5)*13+(b-.5)*17+(c-.5)*13+r(-4,4)-dirt)*contrast;
       for(let k=0;k<3;k++){
         const aged=base[k]-9+(u-.5)*10;
         let q=d[i+k]*(1-worn)+aged*worn+shade;
-        q=q*(1-mineral*.44)+(k===0?129:k===1?122:109)*mineral*.44;
+        const mineralMix=mineral*(kind==="hallCeiling"?.035:kind==="ceiling"?.18:.44);
+        q=q*(1-mineralMix)+(k===0?129:k===1?122:109)*mineralMix;
         d[i+k]=clamp(q,0,255);
       }
     }
     g.putImageData(im,0,0);
     // Подтёки: локальные группы неодинаковой длины, мягкое исчезновение книзу.
-    for(let i=0;i<Math.ceil(width*5);i++){
+    if(kind==="wall")for(let i=0;i<Math.ceil(width*5);i++){
       const x=r(0,w),y=r(h*.025,h*.82),len=r(.10,.85)*py,ww=r(.002,.023)*px;
       const grad=g.createLinearGradient(0,y,0,y+len),alpha=r(.05,.22);
       grad.addColorStop(0,`rgba(72,65,52,${alpha})`);grad.addColorStop(.2,`rgba(72,65,52,${alpha*.7})`);grad.addColorStop(1,'rgba(72,65,52,0)');
@@ -130,18 +117,31 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       g.save();g.lineCap='round';g.lineJoin='round';g.strokeStyle='rgba(210,203,184,.32)';g.lineWidth=r(.8,1.5);g.beginPath();pts.forEach(([a,b],i)=>i?g.lineTo(a+.7,b+.8):g.moveTo(a+.7,b+.8));g.stroke();
       g.strokeStyle=`rgba(67,61,48,${r(.15,.40)})`;g.lineWidth=r(.42,.9);g.beginPath();pts.forEach(([a,b],i)=>i?g.lineTo(a,b):g.moveTo(a,b));g.stroke();g.restore();
     }
-    for(let i=0;i<Math.ceil(width*1.9);i++)crack(r(0,w),r(0,h),r(.035,.28)*px,r(0,TAU),true);
-    for(let i=0;i<Math.ceil(width*height*14);i++){
+    if(kind!=="hallCeiling")for(let i=0;i<Math.ceil(width*(kind==="floor"?2.1:kind==="ceiling"?.65:1.9));i++)crack(r(0,w),r(0,h),r(.035,.28)*px,r(0,TAU),true);
+    for(let i=0;i<Math.ceil(width*height*(kind==="hallCeiling"?2:kind==="raw"?130:14));i++){
       const x=r(0,w),y=r(0,h),a=r(.65,2.6),b=r(.45,2.1);g.fillStyle=choose(['rgba(74,69,57,.23)','rgba(98,91,77,.22)','rgba(205,198,180,.28)']);
       g.beginPath();g.moveTo(x-a,y);g.lineTo(x,y-b);g.lineTo(x+a*.8,y+b*.5);g.lineTo(x-a*.3,y+b);g.closePath();g.fill();
     }
     // Контактное загрязнение вдоль пола, без нарисованных световых бликов.
     const bottom=g.createLinearGradient(0,h*.83,0,h);
-    bottom.addColorStop(0,'rgba(72,65,50,0)');bottom.addColorStop(.7,'rgba(72,65,50,.07)');bottom.addColorStop(1,'rgba(72,65,50,.18)');g.fillStyle=bottom;g.fillRect(0,h*.83,w,h*.17);
+    if(kind==='wall'){bottom.addColorStop(0,'rgba(72,65,50,0)');bottom.addColorStop(.7,'rgba(72,65,50,.07)');bottom.addColorStop(1,'rgba(72,65,50,.18)');g.fillStyle=bottom;g.fillRect(0,h*.83,w,h*.17);}
   }
+  // Пол и потолок: тот же масштаб минерального шума, но без баффов и потёков.
+  function flatSurface(mat,width,height,id,kind,url,bump){
+    const map=canvasTexture(Math.min(1536,Math.round(width*176)),Math.min(1536,Math.round(height*176)),
+      (g,w,h)=>paintedWall(g,w,h,width,height,id,kind));
+    const old=mat.map;mat.color.set('#ffffff');mat.map=map;mat.bumpMap=map;mat.bumpScale=bump;mat.needsUpdate=true;
+    if(old&&old!==map)old.dispose();
+    loadAsset(url,t=>{mat.map=t;mat.bumpMap=t;mat.needsUpdate=true;map.dispose();invalidate()});
+  }
+  flatSurface(M.floor,R.width,R.length/2-hallWall,11,'floor',ASSETS.textures.floor,.0020);
+  flatSurface(M.ceiling,R.width,R.length/2-frontWall,12,'ceiling',ASSETS.textures.ceiling,.0007);
+  flatSurface(M.hallCeiling,R.width,R.length/2+frontWall,13,'hallCeiling',ASSETS.textures.hallCeiling,.00025);
+  // Сохраняем последовательность геометрии и мусора v11: прежний floor расходовал 821530 значений.
+  for(let i=0;i<821530;i++)rnd();
   // Каждая стена имеет собственную развёртку от пола до потолка.
   // Белый зал не затрагивается. Стена с лазом использует UV из divider().
-  const wallFaces=[{mat:M.concrete,width:R.width,id:0}];
+  const wallFaces=[{mat:M.concrete,width:R.width,id:0,key:"divider"}];
   scene.traverse(m=>{
     if(m.material!==M.plaster)return;
     m.updateWorldMatrix(true,false);
@@ -154,18 +154,21 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       uv.setXY(i,T.MathUtils.clamp(u,0,1),T.MathUtils.clamp(v.y/R.height,0,1))
     }
     m.geometry=geo;m.material=M.plaster.clone();
-    wallFaces.push({mat:m.material,width:side?depth:R.width,id:side?(right?2:1):3});
+    wallFaces.push({mat:m.material,width:side?depth:R.width,id:side?(right?2:1):3,key:side?(right?"right":"left"):"back"});
   });
-  const proceduralMaps=[];
-  for(const {mat,width,id} of wallFaces){
+  const wallFallbacks=new Map();
+  for(const {mat,width,id,key} of wallFaces){
     const w=Math.round(width*192),h=Math.round(R.height*192);
     const map=canvasTexture(w,h,(g,w,h)=>paintedWall(g,w,h,width,R.height,id));
-    proceduralMaps.push(map);mat.map=map;mat.bumpMap=map;mat.bumpScale=.00065;mat.needsUpdate=true;
+    wallFallbacks.set(mat,map);mat.map=map;mat.bumpMap=map;mat.bumpScale=.00065;mat.needsUpdate=true;
   }
-  // Необязательная пользовательская карта из существующего ASSETS, только по явной ссылке.
-  loadAsset(ASSETS.textures.wall,t=>{
-    for(const {mat} of wallFaces){mat.map=t;mat.bumpMap=t;mat.needsUpdate=true}
-    for(const map of proceduralMaps)map.dispose();invalidate();
+  // Общая карта или индивидуальные URL из ASSETS; ошибка загрузки сохраняет процедуру.
+  const wallURLs=new Map();
+  for(const face of wallFaces){const url=ASSETS.textures.walls?.[face.key]||ASSETS.textures.wall;
+    if(url){if(!wallURLs.has(url))wallURLs.set(url,[]);wallURLs.get(url).push(face.mat)}}
+  for(const [url,mats] of wallURLs)loadAsset(url,t=>{
+    for(const mat of mats){mat.map=t;mat.bumpMap=t;mat.needsUpdate=true;wallFallbacks.get(mat)?.dispose()}
+    invalidate();
   });
   function rounded(p,x,y,z,w,h,d,r,mat){
     const geo=geometry(['rounded',w,h,d,r].join('/'),()=>{
@@ -212,7 +215,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       for(let i=0;i<22;i++)stain(g,rnd()*w,rnd()*h,range(15,81),range(7,34),.08);
       grain(g,w,h,5)
     });
-    const wood=material('#fff',0,.75,{map:veneer});
+    const wood=material('#dfd9ca',0,.93,{map:veneer,bumpMap:veneer,bumpScale:.00015});
     const ply=material('#85735b',0,.8),frame=material('#45524b',.32,.70);
     const ivory=material('#bcbcaf',.04,.71),trim=material('#8b8e81',.08,.7);
     const keyIvory=material('#bdbdb0',.025,.73),keyGrey=material('#8a9287',.02,.70);
@@ -226,6 +229,10 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     const sg=new T.ShapeGeometry(sheet),sp=sg.attributes.position;
     for(let i=0;i<sp.count;i++)sg.attributes.uv.setXY(i,sp.getX(i)/D.w+.5,sp.getY(i)/D.d+.5);
     obj(sg,wood,desk,0,D.h+.0006,0,false).rotation.x=-Math.PI/2;
+    // Лёгкое контактное затемнение на самой столешнице, без ещё одной карты теней.
+    const tableShadow=node(0,D.h-.0058,0,0,desk);
+    contact(tableShadow,monX,monZ-.015,.49,.35);contact(tableShadow,monX,.223,.51,.20);
+    contact(tableShadow,.293,.215,.14,.18);contact(tableShadow,.537,-.062,.24,.24);
     for(const z of [-1,1]){
       box(desk,0,D.h-.073,z*(D.d/2-.073),D.w-.10,.060,.029,frame);
       box(desk,0,D.h-.022,z*(D.d/2+.0005),D.w-.045,.003,.001,ply);
@@ -443,14 +450,18 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     bulb.scale.set(.024,.032,.024);M.lamp.color.multiplyScalar(.42);
     const pool=new T.SpotLight(C.light.lamp,C.light.desk,1.85,.94,.82,2);
     head.add(pool);pool.position.y=-.176;pool.target=node(0,-.72,0,0,head);
-    const screenFill=new T.PointLight(0xcde3cf,C.light.monitor,1.55);
-    desk.add(screenFill);screenFill.position.set(monX,monY+.015,monZ+.226);
+    // Рассеянный свет кинескопа направлен от стекла к посетителю, а не прямо в столешницу.
+    const screenFill=new T.SpotLight(0xcde3cf,C.light.monitor,1.7,1.02,.95,2);
+    desk.add(screenFill);screenFill.position.set(monX,monY+.016,monZ+.19);
+    screenFill.target=node(monX,monY-.015,monZ+.95,0,desk);
+    const screenBounce=new T.PointLight(0xc1d1b9,C.light.monitor*.065,.9,2);
+    desk.add(screenBounce);screenBounce.position.set(monX,monY-.06,monZ+.43);
     // Кабель-канал и накладная двойная розетка примыкают к стене за рабочим столом.
     const wall=node(half-.025,.79,4.98,-Math.PI/2);
     box(wall,.59,.015,.001,1.08,.030,.018,ivory);
-    rounded(wall,0,0,.018,.13,.079,.043,.008,ivory);
+    rounded(wall,0,0,.018,.13,.079,.043,.013,ivory);
     for(const x of [-.03,.03]){
-      cyl(wall,x,0,.041,.026,.005,trim).rotation.x=Math.PI/2;
+      const ring=lathe(wall,'socket-rounded-rim',[[0,-.002],[.020,-.002],[.025,-.001],[.026,.001],[.024,.003],[.021,.004],[.019,.002]],trim,false,40);ring.position.set(x,0,.041);ring.rotation.x=Math.PI/2;
       for(const side of [-1,1])cyl(wall,x+side*.008,.002,.044,.003,.003,black).rotation.x=Math.PI/2
     }
   }
@@ -495,12 +506,18 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     for(let j=10;j>=0;j--)sh.lineTo(r+(j?range(-.01,.022):0),h*j/11);
     sh.lineTo(r,-.06);sh.lineTo(half+.015,-.06);sh.lineTo(half+.015,R.height+.025);sh.lineTo(-half-.015,R.height+.025);sh.closePath();
     const geo=new T.ExtrudeGeometry(sh,{depth:R.wallDepth,bevelEnabled:false}),pos=geo.attributes.position,n=geo.attributes.normal,uv=geo.attributes.uv;
-    const raw=canvasTexture(256,128,(g,w,h)=>{g.fillStyle='#a69c89';g.fillRect(0,0,w,h);grain(g,w,h,38);for(let j=0;j<1300;j++){g.fillStyle=pick(['#7b786a','#bfb5a4','#a19889']);g.fillRect(rnd()*w,rnd()*h,range(1,4),range(1,3))}});
+    const raw=canvasTexture(384,384,(g,w,h)=>paintedWall(g,w,h,.68,.68,17,'raw'));
+    raw.wrapS=raw.wrapT=T.RepeatWrapping;
+    // Сохраняем RNG-позицию остальных объектов, не рисуя старую текстуру.
+    for(let i=0;i<39268;i++)rnd();
     geo.clearGroups();let start=0,prev=-1;
     for(let i=0;i<pos.count;i+=3){
       const id=n.getZ(i)>.9?0:n.getZ(i)<-.9?1:2;
       if(i&&id!==prev){geo.addGroup(start,i-start,prev);start=i}prev=id;
-      for(let j=i;j<i+3;j++)uv.setXY(j,id===2?(pos.getX(j)+pos.getY(j))*2:(pos.getX(j)+half)/R.width,id===2?pos.getZ(j)/R.wallDepth:pos.getY(j)/R.height)
+      // На боковой грани ось U идёт вдоль её касательной, V — по толщине стены.
+      // Одинаковый масштаб в метрах по обеим осям, без вытягивания на весь лаз.
+      const nx=n.getX(i),ny=n.getY(i);
+      for(let j=i;j<i+3;j++)uv.setXY(j,id===2?(-ny*pos.getX(j)+nx*pos.getY(j))/.68:(pos.getX(j)+half)/R.width,id===2?pos.getZ(j)/.68:pos.getY(j)/R.height)
     }
     geo.addGroup(start,pos.count-start,prev);obj(geo,[M.concrete,M.white,material('#fff',0,.95,{map:raw,bumpMap:raw,bumpScale:.003})],scene,0,0,hallWall,true)
   }
@@ -588,7 +605,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       for(let i=0;i<120;i++)stain(g,rnd()*w,range(.25,1)*h,range(5,72),range(4,42),range(.04,.14));
       for(let i=0;i<140;i++){const x=rnd()*w,y=rnd()*h;stroke(g,[[x,y],[x+range(3,17),y-2]],pick(['#788073','#454c42','#929180']),range(.4,1.5))}grain(g,w,h,6)
     });
-    const shell=material('#fff',.18,.81,{map,side:T.DoubleSide,emissive:0x54584d,emissiveMap:map,emissiveIntensity:.36});
+    const shell=material('#fff',.18,.81,{map,side:T.DoubleSide});
     const verts=[],uv=[],indices=[],n=52;
     // Полый корпус, конусность у днища и двойной завальцованный верхний кант.
     const levels=[[.18,.86,.80],[.23,.89,.86],[.53,1,1],[B.h-.16,1,1],[B.h-.14,1.024,1.025],[B.h-.106,1.024,1.025],[B.h-.10,.98,.97],[B.h-.21,.98,.97]];
@@ -621,7 +638,10 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       for(const sz of [-1,1]){
         const x=s*(B.w/2-.13),z=sz*(B.d/2-.12);box(p,x,.194,z,.12,.025,.12,metal);
         for(const offset of [-.044,.044])box(p,x+offset,.143,z,.015,.105,.08,metal);
-        cyl(p,x,.097,z,.094,.073,M.rubber).rotation.z=Math.PI/2;cyl(p,x,.097,z,.04,.099,steel).rotation.z=Math.PI/2;
+        const tire=lathe(p,'bin-tire-rounded',[[.039,-.0365],[.074,-.0365],[.085,-.034],[.091,-.026],[.094,-.014],[.094,.014],[.091,.026],[.085,.034],[.074,.0365],[.039,.0365],[.039,-.0365]],M.rubber,false,48);
+        tire.position.set(x,.097,z);tire.rotation.z=Math.PI/2;
+        const hub=lathe(p,'bin-hub-rounded',[[0,-.0495],[.032,-.0495],[.040,-.044],[.040,.044],[.032,.0495],[0,.0495]],steel,false,40);
+        hub.position.set(x,.097,z);hub.rotation.z=Math.PI/2;
         rounded(p,s*(B.w/2-.09),.846,sz*(B.d*.5-.001),.048,.63,.023,.011,shell)
       }
     }
@@ -667,16 +687,16 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     for(let i=0;i<11000;i++){const x=rnd()*w,y=rnd()*h;stroke(g,[[x,y],[x+range(.6,2.3),y+range(-1.4,1.4)]],pick(['#2f30292e','#ddd8cc29']),.65)}
     grain(g,w,h,13)
   });
-  const paper=material('#848374',.01,.92,{map:fiber,side:T.DoubleSide,emissive:0x928f82,emissiveIntensity:.21,emissiveMap:fiber});
-  const cap=material('#555750',.08,.68,{side:T.DoubleSide,emissive:0x64615b,emissiveIntensity:.17});
-  const rubber=material('#31342f',.04,.69,{side:T.DoubleSide,emissive:0x585b55,emissiveIntensity:.15});
-  const basket=material('#515550',.43,.52,{side:T.DoubleSide,emissive:0x6f726a,emissiveIntensity:.15});
-  const bolt=material('#93958c',.40,.49,{emissive:0x96978d,emissiveIntensity:.19});
-  function lathe(p,key,profile,mat,smooth=false){
+  const paper=material('#848374',.01,.92,{map:fiber,side:T.DoubleSide});
+  const cap=material('#555750',.08,.68,{side:T.DoubleSide});
+  const rubber=material('#31342f',.04,.69,{side:T.DoubleSide});
+  const basket=material('#515550',.43,.52,{side:T.DoubleSide});
+  const bolt=material('#93958c',.40,.49);
+  function lathe(p,key,profile,mat,smooth=false,segments=smooth?128:96){
     const geo=geometry(key,()=>{
       const curve=profile.map(([r,h])=>new T.Vector3(r,h,0));
       const points=smooth?new T.CatmullRomCurve3(curve,false,'centripetal').getPoints(profile.length*2):curve;
-      return new T.LatheGeometry(points.map(v=>new T.Vector2(Math.max(0,v.x),v.y)),smooth?128:96)
+      return new T.LatheGeometry(points.map(v=>new T.Vector2(Math.max(0,v.x),v.y)),segments)
     });
     return obj(geo,mat,p,0,0,0)
   }
@@ -778,7 +798,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
   function server(p,S,seed){
     rounded(p,0,S.base+S.h/2,0,S.w,S.h,S.d,.015,material('#343835',.13,.9));
     const faces=[0,1,2].map(i=>{
-      const map=faceMap(i);return material('#b9bcb5',.09,.87,{map,emissive:0x625f56,emissiveMap:map,emissiveIntensity:.20})
+      const map=faceMap(i);return material('#b9bcb5',.09,.87,{map})
     }),panel=new T.PlaneGeometry(S.w-.065,.087);
     for(const x of [-1,1])for(const z of [-1,1])box(p,x*(S.w/2-.014),S.base+S.h/2,z*(S.d/2+.003),.023,S.h-.025,.024,basket);
     const leds=new T.InstancedMesh(new T.BoxGeometry(.010,.005,.003),new T.MeshBasicMaterial({color:0xffffff}),15);p.add(leds);

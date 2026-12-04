@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#20221e">
-<title>ОСМ — выставка v3 · мастерская и звуковой зал</title>
+<title>ОСМ — выставка v12 · мастерская и звуковой зал</title>
 <style>
 :root{color-scheme:dark;font-family:Arial,"Helvetica Neue",sans-serif;--edge:clamp(16px,2.5vw,38px)}
 *{box-sizing:border-box}
@@ -41,7 +41,13 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 #site{position:fixed;inset:0;background:#0005;display:grid;place-items:center;padding:0}
 .dialog{width:min(92vw,116.34vh);width:min(92vw,116.34dvh);height:80vh;height:80dvh;max-height:80dvh;position:relative;display:flex;flex-direction:column;background:#181918;border-radius:12px;overflow:hidden;color:white;box-shadow:0 20px 80px #0007}
 .dialog:focus{outline:none}
-#frameWrap{flex:1;min-height:0;display:grid;place-items:center;background:#20211f}
+#frameWrap{flex:1;min-height:0;display:grid;place-items:center;background:#20211f;position:relative;isolation:isolate}
+/* Наложение поверх iframe не принимает события мыши, касания или клавиатуры. */
+#frameWrap:before,#frameWrap:after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit}
+#frameWrap:before{background:repeating-linear-gradient(to bottom,transparent 0px,transparent 2px,rgba(0,0,0,.045) 2px,rgba(0,0,0,.045) 3px)}
+#frameWrap:after{background:linear-gradient(180deg,transparent 0%,transparent 43%,rgba(125,150,130,.027) 49%,rgba(0,0,0,.025) 52%,transparent 60%,transparent 100%),repeating-linear-gradient(0deg,transparent 0px,transparent 17px,rgba(0,0,0,.014) 18px,transparent 20px);background-size:100% 175%,100% 29px;animation:crtDrift 12s linear infinite}
+@keyframes crtDrift{0%{background-position:0 -100%,0 0;opacity:.6}49%{opacity:1}100%{background-position:0 175%,0 29px;opacity:.6}}
+@media(prefers-reduced-motion:reduce){#frameWrap:after{animation:none;opacity:.4}}
 #frameWrap iframe{width:100%;height:100%;border:0;background:white}
 #frameMsg{margin:24px;text-align:center;max-width:28em;line-height:1.5;color:#d4d5d1}
 #frameMsg a{margin-top:10px;text-decoration:none}
@@ -49,7 +55,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 
 
 #techPanel{position:fixed;inset:0;background:#0007;display:grid;place-items:center;padding:24px}
-#techPanel .techDialog{width:min(92vw,340px);background:#111312;border:1px solid #343934;border-radius:14px;box-shadow:0 20px 80px #0009;padding:16px 16px 14px;color:#f1f4ec}
+#techPanel .techDialog{width:min(92vw,440px);max-height:calc(100vh - 48px);max-height:calc(100dvh - 48px);overflow:auto;background:#111312;border:1px solid #343934;border-radius:14px;box-shadow:0 20px 80px #0009;padding:16px 16px 14px;color:#f1f4ec}
 #techPanel .techTitle{font:700 13px/1.2 Arial,sans-serif;letter-spacing:.04em;text-transform:uppercase;margin:0 0 12px;color:#d8e7b7}
 #techPanel .techGrid{display:grid;gap:11px}
 #techPanel label{display:grid;gap:5px;font:500 12px/1.2 Arial,sans-serif;color:#e8ebe3}
@@ -57,6 +63,13 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 #techPanel input[type="range"]{width:100%}
 #techPanel input[type="color"]{width:100%;height:34px;padding:0;border:0;border-radius:10px;background:#1f231f}
 #techPanel input[type="text"]{width:100%;height:34px;padding:0 10px;border:1px solid #40463f;border-radius:10px;background:#171a17;color:#fff;font:600 13px/34px monospace;letter-spacing:.06em;text-transform:uppercase}
+#techPanel .fmModes{display:flex;gap:6px}
+#techPanel .fmModes button,#fmCopy{background:#272b27;color:#e8ebe3;border:1px solid #40463f;border-radius:8px;padding:7px 10px;font-size:12px}
+#techPanel .fmModes button{flex:1}
+#techPanel .fmModes button[aria-pressed="true"]{background:#d8e7b7;color:#151813;border-color:#d8e7b7}
+#techPanel .fmScale{display:flex;justify-content:space-between;font-size:10px;opacity:.7}
+#fmReadout{margin:0;white-space:pre-wrap;overflow-wrap:anywhere;font:11px/1.5 monospace;color:#c9d0c4;background:#1b1e1b;border-radius:8px;padding:8px;user-select:text}
+#fmCopyState{min-height:12px;font-size:11px;color:#b3b7af}
 #techPanel .techHint{margin-top:10px;font-size:11px;line-height:1.35;color:#b3b7af}
 
 </style>
@@ -77,7 +90,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
   <div class="dialog" tabindex="-1"><div id="frameWrap"></div></div>
 </div>
 
-<div id="techPanel" role="dialog" aria-modal="true" aria-label="Пульт управления прожектором" hidden>
+<div id="techPanel" role="dialog" aria-modal="true" aria-label="Сервисная панель сервера" hidden>
   <div class="techDialog" tabindex="-1">
     <p class="techTitle">Сервисный доступ</p>
     <form id="techForm" class="techGrid" autocomplete="off">
@@ -85,6 +98,11 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
       <label>Мощность <span class="techValue" id="powerValue"></span><input id="beamPower" type="range" min="0" max="180" step="1"></label>
       <label>Цвет прожектора<input id="beamColor" type="color" value="#fffcf2"></label>
       <label>SEED<input id="seedInput" type="text" maxlength="8" inputmode="latin" spellcheck="false" placeholder="8HEX"></label>
+      <label>Громкость FM <span class="techValue" id="fmVolumeValue"></span><input id="fmVolume" type="range" min="0" max="100" step="1"></label>
+      <div class="fmModes" role="group" aria-label="Режим FM"><button type="button" id="fmPrime" aria-pressed="true">Prime</button><button type="button" id="fmSeq" aria-pressed="false">Sequencer</button></div>
+      <label>Фильтр FM <span class="techValue" id="fmFilterValue"></span><input id="fmFilter" type="range" min="-100" max="100" step="1"><span class="fmScale"><span>LP</span><span>0</span><span>HP</span></span></label>
+      <pre id="fmReadout" aria-label="Текущие параметры FM"></pre>
+      <button type="button" id="fmCopy">Скопировать параметры FM</button><span id="fmCopyState" role="status"></span>
     </form>
     <div class="techHint">Enter в поле SEED — перезапуск генерации. Закрыть: Esc или клик по фону.</div>
   </div>
@@ -92,8 +110,8 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=11"></script>
-<script src="./sound.js?v=11"></script>
+<script src="./visual.js?v=12"></script>
+<script src="./sound.js?v=12"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -120,8 +138,9 @@ const CONFIG = {
     walkSpeed:1.62,fastSpeed:4.2,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,restSway:.0034,restYaw:.0068,restPitch:.0046,
     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49,standHintIdle:2.5},
-  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:1.55/3,hall:90,monitor:1.65,floodColor:0xffc36b,
-    lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024,deskFadeTime:.28},
+  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.035,hall:90,monitor:.36,floodColor:0xffc36b,
+    lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024,deskFadeTime:.28,
+    quality:{dpr:[.75,1,1.25,1.6],shadow:[512,768,1024,1024],initial:2,adaptive:true}},
   palette:{plaster:'#a5a99c',concrete:'#888a7c',floor:'#74766c',carpet:'#9b9b95',
     hall:'#ffffff',ceiling:'#bdbbb0',iron:'#444a43',wire:'#85897d',
     bin:'#4b5545',lid:'#343a33',wood:'#999276',rack:'#262a28',mat:'#555a54',
@@ -133,7 +152,7 @@ const CONFIG = {
 // Пустая ссылка = процедурная заглушка. bin: координаты локальные относительно бака.
 const ASSETS = {
   textures:{
-    wall:'',floor:'' // необязательные внешние карты; по умолчанию — процедурные
+    wall:'',walls:{left:'',right:'',back:'',divider:''},floor:'',ceiling:'',hallCeiling:'' // URL необязательны; walls имеет приоритет
   },
   monitorImage:'assets/monitor.webp', // вписать изображение целиком в стекло экрана
   screen:{x:-.095,y:.306,z:-.095,glassY:.016,glassZ:.131,w:.445,h:.306,angle:0}, // локально от центра столешницы
@@ -171,11 +190,12 @@ const T = await import(ASSETS.three);
 // ────────────────── BLOCK 01 — SCENE ──────────────────
 const C=CONFIG, R=C.room, F=C.fittings, P=C.palette, V=C.camera, L=C.light, PI=Math.PI, TAU=2*PI;
 const canvas=el('scene'), renderer=new T.WebGLRenderer({canvas,antialias:true,alpha:false,powerPreference:'high-performance'});
-renderer.setPixelRatio(Math.min(devicePixelRatio||1,L.pixelRatio));
+let qualityTier=L.quality.initial;
+renderer.setPixelRatio(Math.min(devicePixelRatio||1,L.quality.dpr[qualityTier],L.pixelRatio));
 renderer.outputColorSpace=T.SRGBColorSpace;
 renderer.toneMapping=T.ACESFilmicToneMapping;
 renderer.shadowMap.enabled=true;
-renderer.shadowMap.type=T.PCFSoftShadowMap;
+renderer.shadowMap.type=T.PCFShadowMap;
 renderer.shadowMap.autoUpdate=false;
 const scene=new T.Scene(), cam=new T.PerspectiveCamera(V.fov,1,V.near,V.far);
 scene.background=new T.Color(P.plaster);
@@ -212,7 +232,7 @@ function surface(color,kind,repeatX,repeatY){
 const M={
   concrete:surface(P.concrete,'plaster',4,2),plaster:surface(P.plaster,'plaster',4,2),
   floor:surface(P.floor,'slab',R.width/.84,(end-hallWall)/.84),carpet:surface(P.carpet,'carpet',11,12),
-  white:material(P.hall,0,.92),ceiling:material(P.ceiling),iron:material(P.iron,.46,.54),
+  white:material(P.hall,0,.92),ceiling:material(P.ceiling),hallCeiling:material(P.hall,0,.96),iron:material(P.iron,.46,.54),
   wire:material(P.wire,.50,.46),black:material('#222620'), rubber:material('#2b2d29'),
   steel:material('#a0a69d',.52,.47),bin:material(P.bin,.26),lid:material(P.lid,.18),
   wood:material(P.wood),rack:material(P.rack,.35,.58),mat:surface(P.mat,'carpet',3,8),
@@ -313,7 +333,7 @@ for(const s of [-1,1]){
 box(scene,0,R.height/2,end+.07,R.width,R.height,.14,M.plaster,false);
 box(scene,0,R.height/2,-end-.07,R.width,R.height,.14,M.white,false);
 box(scene,0,R.height+.06,(frontWall+end)/2,R.width,.12,end-frontWall,M.ceiling,false);
-box(scene,0,R.height+.06,(frontWall-end)/2,R.width,.12,end+frontWall,M.white,false);
+box(scene,0,R.height+.06,(frontWall-end)/2,R.width,.12,end+frontWall,M.hallCeiling,false);
 box(scene,0,1.05,end-.015,R.entranceWidth,2.10,.03,M.iron,false);
 box(scene,-.46,1.01,end-.046,.15,.026,.05,M.steel);
 const visual=window.createOSMVisual({T,C,ASSETS,M,scene,canvasTexture,material,node,obj,box,bar,cyl,
@@ -378,9 +398,36 @@ const crt=canvasTexture(640,440,(g,w,h)=>{
   g.lineWidth=2;
   for(let i=0;i<29;i++){const a=i/28;g.beginPath();g.ellipse(322,139+a*147,32+115*Math.sin(PI*a),11+29*Math.sin(PI*a),-.19,0,TAU);g.stroke()}
   g.font='21px monospace';g.fillText('sacred-machine-society.org',27,401);
-  g.fillStyle='rgba(12,18,12,.18)';for(let y=0;y<h;y+=4)g.fillRect(0,y,w,1)
+  // Развёртка добавляется общим CRT-шейдером, также для загружаемого изображения.
 });
-const monitor=wallPanel(desk,monX,monY+screen.glassY,monZ+screen.glassZ,screen.w,screen.h,screen.angle,new T.MeshBasicMaterial({map:crt}));
+// Закруглённая маска — реальная геометрия с корректным UV, также для raycast.
+const crtShape=new T.Shape(),cw=screen.w/2,ch=screen.h/2,cr=.015;
+crtShape.moveTo(-cw+cr,-ch);crtShape.lineTo(cw-cr,-ch);crtShape.quadraticCurveTo(cw,-ch,cw,-ch+cr);
+crtShape.lineTo(cw,ch-cr);crtShape.quadraticCurveTo(cw,ch,cw-cr,ch);crtShape.lineTo(-cw+cr,ch);
+crtShape.quadraticCurveTo(-cw,ch,-cw,ch-cr);crtShape.lineTo(-cw,-ch+cr);crtShape.quadraticCurveTo(-cw,-ch,-cw+cr,-ch);
+const crtGeo=new T.ShapeGeometry(crtShape,8),crtPos=crtGeo.attributes.position;
+for(let i=0;i<crtPos.count;i++)crtGeo.attributes.uv.setXY(i,crtPos.getX(i)/screen.w+.5,crtPos.getY(i)/screen.h+.5);
+const crtTime={value:0},crtMat=new T.MeshBasicMaterial({map:crt,toneMapped:false});
+crtMat.onBeforeCompile=shader=>{
+  shader.uniforms.crtTime=crtTime;
+  shader.fragmentShader=shader.fragmentShader.replace('#include <common>',`#include <common>
+    uniform float crtTime;
+    float crtNoise(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
+    .replace('#include <map_fragment>',`#ifdef USE_MAP
+      vec2 uvC=vMapUv;
+      float drift=sin(crtTime*.61+uvC.y*19.0)*.00055;
+      uvC.x=clamp(uvC.x+drift,0.0,1.0);
+      vec4 sampledDiffuseColor=texture2D(map,uvC);
+      float scan=.985+.015*cos(vMapUv.y*6.2831853*190.0);
+      float bandDist=(fract(vMapUv.y+crtTime*.027)-.52)*13.0;
+      float band=exp(-bandDist*bandDist);
+      float noise=(crtNoise(floor(uvC*vec2(320.0,220.0))+vec2(0.0,floor(crtTime*3.0)))-.5)*.018;
+      sampledDiffuseColor.rgb*=scan*(1.0-.022*band+noise+.008*sin(crtTime*1.7));
+      diffuseColor*=sampledDiffuseColor;
+    #endif`);
+};
+crtMat.customProgramCacheKey=()=> 'osm-crt-v12';
+const monitor=obj(crtGeo,crtMat,desk,monX,monY+screen.glassY,monZ+screen.glassZ,false);monitor.rotation.y=screen.angle;
 loadAsset(ASSETS.monitorImage,t=>{
   const image=t.image,aspect=screen.w/screen.h;
   monitor.material.map=canvasTexture(768,Math.round(768/aspect),(g,w,h)=>{
@@ -430,7 +477,7 @@ const ambient=new T.HemisphereLight(L.sky,L.ground,L.hemisphere);scene.add(ambie
 function spot(from,to,color,intensity,angle,dist,shadow){
   const l=new T.SpotLight(color,intensity,dist,angle,.72,2);l.position.set(...from);l.target.position.set(...to);
   l.castShadow=shadow;
-  if(shadow){l.shadow.mapSize.set(L.shadowSize,L.shadowSize);l.shadow.bias=-.00028;l.shadow.normalBias=.015;l.shadow.camera.near=.18}
+  if(shadow){l.shadow.mapSize.set(L.quality.shadow[qualityTier],L.quality.shadow[qualityTier]);l.shadow.bias=-.00020;l.shadow.normalBias=.007;l.shadow.radius=2.3;l.shadow.camera.near=.18}
   scene.add(l,l.target);return l
 }
 const entryFlood=spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,.90,5.8,true);
@@ -449,7 +496,7 @@ obj(new T.CylinderGeometry(.132,.150,.018,28),lensMat,parBody,0,-.146,0,false);
 parRig.updateWorldMatrix(true,true);
 const parSource=parBody.localToWorld(vec(0,-.16,0));
 const hallSpot=spot(parSource.toArray(),[S.x,.05,S.z],L.hallColor,L.hall*L.hallLevel,.77,13,true);
-hallSpot.penumbra=.38;hallSpot.decay=2;hallSpot.shadow.radius=4;hallSpot.shadow.focus=1;
+hallSpot.penumbra=.38;hallSpot.decay=2;hallSpot.shadow.radius=2.7;hallSpot.shadow.focus=1;
 // PAR — единственный видимый источник. Четыре слабых виртуальных источника
 // моделируют рассеяние от освещённого ковролина. Без тяжёлого GI и карт теней.
 const directScale=2.4, bounceScale=.17;
@@ -659,8 +706,14 @@ function tickMotion(dt){
   const progress=m.total?clamp((m.progressTime-m.elapsed+u*b.seconds)/m.total,0,1):1;
   AUDIO.setMotionProgress(progress);
   if(t>=1){
-    if(m.index<m.frames.length-1){m.index++;m.elapsed=0}
-    else{motion=null;if(m.done)m.done();state(m.next)}
+    if(m.index<m.frames.length-1){
+      // Следующий сегмент начинается из той же числовой ветви yaw (±2π эквивалентны).
+      b.yaw=player.yaw;m.index++;m.elapsed=0
+    }else{
+      motion=null;if(m.done)m.done();
+      if([s.DESK,s.SIT,s.LIE].includes(m.next))headCenter=player.yaw;
+      resetInput();state(m.next)
+    }
   }
 }
 const reduced=window.matchMedia('(prefers-reduced-motion: reduce)');
@@ -727,7 +780,7 @@ function look(dx,dy,factor){
   if(!active||motion||modal)return;
   const bounded=[s.DESK,s.SIT,s.LIE].includes(player.state);
   let yaw=aimYaw-dx*factor;
-  if(bounded)yaw=headCenter+clamp(angleDiff(yaw,headCenter),-V.headYaw,V.headYaw);
+  if(bounded){const center=aimYaw+angleDiff(headCenter,aimYaw);yaw=center+clamp(angleDiff(yaw,center),-V.headYaw,V.headYaw);}
   aimYaw=yaw;
   const min=player.state===s.LIE?.03:player.state===s.FLOOR?-.50:-1.33;
   aimPitch=clamp(aimPitch-dy*factor,min,player.state===s.LIE||player.state===s.SIT?1.565:1.40)
@@ -819,6 +872,28 @@ function syncTechPanel(){
   el('beamValue').textContent=Math.round(hallControl.angleDeg)+'°';
   el('powerValue').textContent=Math.round(hallControl.power)+'%';
   const seedField=el('seedInput'); if(seedField){seedField.value=window.OSMSound?.seed||'';seedField.placeholder='8HEX';}
+  syncFMPanel(true);
+}
+let fmPanelNext=0;
+function syncFMPanel(force=false){
+  const info=window.OSMSound?.fmSnapshot();if(!info)return;
+  const controls=info.controls,mode=info.mode,pending=info.pendingMode,queued=info.queuedMode;
+  if(force){el('fmVolume').value=Math.round(controls.volume*100);el('fmFilter').value=Math.round(controls.filter*100);}
+  el('fmVolumeValue').textContent=Math.round(controls.volume*100)+'%';
+  const f=controls.filter;
+  el('fmFilterValue').textContent=Math.abs(f)<.005?'Нейтрально':(f<0?'LP ':'HP ')+Math.round(info.filterHz)+' Гц';
+  el('fmPrime').setAttribute('aria-pressed',String((queued||pending||mode)==='Prime'));
+  el('fmSeq').setAttribute('aria-pressed',String((queued||pending||mode)==='Sequencer'));
+  const p=info.parameters,fmt=(n,d=2)=>Number.isFinite(n)?Number(n.toFixed(d)):'—';
+  const parts=[mode+(pending?' → '+pending:'')+(queued?' → '+queued:''),'Транспорт: '+fmt(info.transportSeconds,1)+' с · 60 BPM'];
+  if(p){if(mode==='Prime'&&!info.primeActive)parts.push('Prime: параметры последней / предстоящей ноты');parts.push('Hz '+fmt(p.frequency,2)+' · Index '+fmt(p.index)+' · Harm '+fmt(p.harmonicity));
+    parts.push('AM '+fmt(p.selfAM)+' · Osc '+fmt(p.oscVolume)+' · Fold '+fmt(p.foldDrive)+' / '+fmt(p.foldMix));
+    parts.push('LP '+fmt(p.filterHz,0)+' Hz · Q '+fmt(p.filterQ));
+    parts.push('A/D/S/R '+[p.attack,p.decay,p.sustain,p.release].map(n=>fmt(n,3)).join(' / ')+' · Gate '+fmt(p.gate,3));
+    if(p.sends)parts.push('Ch / Sp / D / PP: '+p.sends.map(n=>fmt(n)).join(' / '));}
+  if(info.steps)parts.push('8 шагов (Hz): '+info.steps.map((n,i)=>(i===info.stepIndex&&mode==='Sequencer'?'['+fmt(n,1)+']':fmt(n,1))).join(' · '));
+  if(info.nextParameterMutation!==null)parts.push('След. мутация тембра через '+fmt(info.nextParameterMutation,1)+' с');
+  el('fmReadout').textContent=parts.join('\n');
 }
 function openTechPanel(){
   if(modal||!controlPanelAccess())return;
@@ -904,6 +979,18 @@ function closeSite(){
 el('site').addEventListener('click',e=>{if(e.target===el('site'))closeSite()});
 el('techPanel').addEventListener('click',e=>{if(e.target===el('techPanel'))closeTechPanel()});
 ['beamAngle','beamPower','beamColor'].forEach(id=>el(id).addEventListener('input',setHallControlFromUI));
+el('fmVolume').addEventListener('input',e=>{window.OSMSound?.setFMVolume(Number(e.target.value)/100);syncFMPanel()});
+el('fmFilter').addEventListener('input',e=>{window.OSMSound?.setFMFilter(Number(e.target.value)/100);syncFMPanel()});
+for(const [id,mode] of [['fmPrime','Prime'],['fmSeq','Sequencer']])el(id).addEventListener('click',()=>{window.OSMSound?.setFMMode(mode);syncFMPanel()});
+el('fmCopy').addEventListener('click',async()=>{
+  const info=window.OSMSound?.fmSnapshot();if(!info)return;
+  const text=JSON.stringify(info,null,2);let ok=false;
+  try{await navigator.clipboard.writeText(text);ok=true}catch{
+    const field=document.createElement('textarea');field.value=text;field.style.cssText='position:fixed;left:-9999px';document.body.appendChild(field);field.select();
+    try{ok=document.execCommand('copy')}catch{}field.remove();
+  }
+  el('fmCopyState').textContent=ok?'Параметры скопированы':'Копирование недоступно в браузере';
+});
 el('techForm').addEventListener('submit',e=>{e.preventDefault()});
 el('seedInput').addEventListener('input',e=>e.target.setCustomValidity(''));
 el('seedInput').addEventListener('keydown',e=>{
@@ -912,7 +999,7 @@ el('seedInput').addEventListener('keydown',e=>{
   const input=e.currentTarget,raw=input.value.trim().toUpperCase();
   if(!/^[0-9A-F]{1,8}$/.test(raw)){input.setCustomValidity('Введи от 1 до 8 HEX-символов');input.reportValidity();return;}
   input.setCustomValidity('');
-  window.OSMSound.restart(raw).then(seed=>{input.value=seed;visual.updateSeed?.(seed);dirty=true;}).catch(err=>{console.error(err);input.setCustomValidity('Не удалось перезапустить звук');input.reportValidity();});
+  window.OSMSound.restart(raw).then(seed=>{input.value=seed;visual.updateSeed?.(seed);syncFMPanel(true);dirty=true;}).catch(err=>{console.error(err);input.setCustomValidity('Не удалось перезапустить звук');input.reportValidity();});
 });
 // ────────────────── BLOCK 03 — AUDIO ──────────────────
 // Подключение: window.OSM.audio.connect({activate(),setState(name,detail){…}}).
@@ -972,10 +1059,32 @@ function updateLighting(dt){
     // 5% прежнего фонового света в зале; адаптация за столом сохраняется.
     ambient.intensity=L.hemisphere*lerp(L.hallLevel*lerp(.05,1,roomMix),1,lightMix);
     ambient.color.set(L.sky);
-    renderer.toneMappingExposure=1.08*lerp(L.hallExposure,1,lightMix);
+    renderer.toneMappingExposure=lerp(1.08*L.hallExposure,1.08,roomMix);
     previousRoomMix=roomMix;previousLightMix=lightMix;
   }
   return changed;
+}
+// Адаптация по интервалам последовательных реально отрисованных кадров.
+// Не учитываем паузы, скрытую вкладку и 24-Гц обновление CRT в неподвижном кадре.
+let qualityFrames=[],lastQualityFrame=0,qualityCooldown=0,crtLast=-Infinity;
+const crtDir=new T.Vector3(),crtTo=new T.Vector3();
+function changeQuality(tier,time){
+  if(tier===qualityTier)return;qualityTier=tier;qualityCooldown=time+8000;qualityFrames=[];
+  renderer.setPixelRatio(Math.min(devicePixelRatio||1,L.pixelRatio,L.quality.dpr[tier]));resize();
+  const size=L.quality.shadow[tier];
+  for(const light of [entryFlood,hallSpot])if(light.shadow.mapSize.x!==size){
+    light.shadow.map?.dispose();light.shadow.map=null;light.shadow.mapSize.set(size,size);light.shadow.needsUpdate=true;
+  }
+  renderer.shadowMap.needsUpdate=true;dirty=true;
+}
+function observeQuality(time,continuous){
+  if(!L.quality.adaptive||!continuous){lastQualityFrame=0;qualityFrames=[];return}
+  if(lastQualityFrame&&time-lastQualityFrame<250)qualityFrames.push(time-lastQualityFrame);
+  lastQualityFrame=time;
+  if(qualityFrames.length<90||time<qualityCooldown){if(qualityFrames.length>120)qualityFrames.shift();return}
+  const sorted=qualityFrames.slice().sort((a,b)=>a-b),p75=sorted[Math.floor(sorted.length*.75)];qualityFrames=[];
+  if(p75>35&&qualityTier>0)changeQuality(qualityTier-1,time);
+  else if(p75<20&&qualityTier<L.quality.dpr.length-1&&devicePixelRatio>L.quality.dpr[qualityTier])changeQuality(qualityTier+1,time);
 }
 function draw(time){
   const dt=Math.min(.05,Math.max(0,(time-prevTime)/1000));prevTime=time;
@@ -1001,10 +1110,18 @@ function draw(time){
   }
   const lightingChanged=updateLighting(dt);
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
-  const view=[cam.position.x,cam.position.y,cam.position.z,cam.rotation.y,cam.rotation.x];
-  if(!document.hidden&&modal!=='site'&&(ledChanged||clothChanged||lightingChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||view.some((v,i)=>v!==lastView[i]))){
-    renderer.render(scene,cam);lastView=view;dirty=false;assetDirty=false
+  if(modal==='tech'&&time>=fmPanelNext){fmPanelNext=time+200;syncFMPanel()}
+  let crtChanged=false;
+  if(!document.hidden&&!modal&&!reduced.matches&&player.z>R.fenceZ-.1&&time-crtLast>=1000/24){
+    cam.getWorldDirection(crtDir);crtTo.copy(screenWorld).sub(cam.position);
+    if(crtTo.length()<5.5&&crtTo.normalize().dot(crtDir)>.4){crtLast=time;crtTime.value=time/1000;crtChanged=true;}
   }
+  const view=[cam.position.x,cam.position.y,cam.position.z,cam.rotation.y,cam.rotation.x];
+  const moving=view.some((v,i)=>Math.abs(v-(lastView[i]??Infinity))>1e-7);
+  if(!document.hidden&&modal!=='site'&&(crtChanged||ledChanged||clothChanged||lightingChanged||dirty||assetDirty||renderer.shadowMap.needsUpdate||moving)){
+    renderer.render(scene,cam);lastView=view;dirty=false;assetDirty=false;
+    observeQuality(time,moving||clothChanged||lightingChanged);
+  }else if(document.hidden||modal||!moving){lastQualityFrame=0;qualityFrames=[];}
   requestAnimationFrame(draw)
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopControl();el('boot').hidden=false;el('boot').textContent='Восстанавливается 3D-пространство…'});
