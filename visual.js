@@ -156,10 +156,10 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     m.geometry=geo;m.material=M.plaster.clone();
     wallFaces.push({mat:m.material,width:side?depth:R.width,id:side?(right?2:1):3,key:side?(right?"right":"left"):"back"});
   });
-  const wallFallbacks=new Map();
+  const wallFallbacks=new Map(),wallMapCache=new Map();
   for(const {mat,width,id,key} of wallFaces){
     const w=Math.round(width*192),h=Math.round(R.height*192);
-    const map=canvasTexture(w,h,(g,w,h)=>paintedWall(g,w,h,width,R.height,id));
+    let map=wallMapCache.get(id);if(!map){map=canvasTexture(w,h,(g,w,h)=>paintedWall(g,w,h,width,R.height,id));wallMapCache.set(id,map)}
     wallFallbacks.set(mat,map);mat.map=map;mat.bumpMap=map;mat.bumpScale=.00065;mat.needsUpdate=true;
   }
   // Общая карта или индивидуальные URL из ASSETS; ошибка загрузки сохраняет процедуру.
@@ -251,8 +251,11 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     rounded(drawer,0,0,.269,.416,.113,.016,.007,ply);
     tube(drawer,[[-.064,.011,.28],[-.059,.009,.307],[.060,.009,.307],[.066,.011,.28]],.005,steel,24);
     // CRT: задняя часть сужается к горловине трубки, лицевая рамка утоплена вокруг стекла.
-    rounded(desk,monX,D.h+.018,monZ-.015,.34,.036,.245,.018,trim);
-    cyl(desk,monX,D.h+.059,monZ-.04,.096,.058,ivory);
+    // Единое плавное основание: эллиптические кольца, скруглённый профиль и мягкая шейка.
+    const foot=lathe(desk,'crt-foot-v15',[[0,.003],[.112,.003],[.145,.004],[.158,.008],[.168,.016],[.166,.024],[.157,.032],[.143,.036],[.118,.037],[0,.037]],trim,true,96);
+    foot.position.set(monX,D.h,monZ-.015);foot.scale.z=.74;
+    const neck=lathe(desk,'crt-neck-v15',[[0,.034],[.091,.034],[.099,.039],[.098,.049],[.087,.065],[.083,.078],[.094,.088],[0,.088]],ivory,true,96);
+    neck.position.set(monX,D.h,monZ-.04);
     housing(desk,monX,monY,monZ,[
       [-.257,.265,.248,.035,.021],[-.247,.287,.265,.038,.019],[-.188,.336,.300,.042,.012],
       [-.055,.49,.393,.034],[-.017,.524,.411,.029],[.079,.532,.414,.028],
@@ -488,24 +491,30 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     });
     const leaf=material('#fff',0,.86,{map:laminate,bumpMap:laminate,bumpScale:.00018});
     const frame=material('#30312e',.08,.79),hardware=material('#777971',.28,.48),dark=material('#292b29',.1,.8);
-    box(door,0,0,0,w-.052,h-.034,d,leaf,true);
+    const pivot=node(-w/2+.026,0,0,0,door);excluded.add(pivot);
+    const movingLeaf=node(w/2-.026,0,0,0,pivot);
+    box(movingLeaf,0,0,0,w-.052,h-.034,d,leaf,true);
     for(const s of [-1,1])box(door,s*(w/2-.012),0,.012,.026,h,.055,frame);
     box(door,0,h/2-.012,.012,w,.026,.055,frame);
     const hx=.46,hy=1.01-h/2;
-    rounded(door,hx,hy-.015,.025,.049,.143,.015,.012,hardware);
-    cyl(door,hx,hy,.044,.018,.027,hardware).rotation.x=Math.PI/2;
-    tube(door,[[hx,hy,.045],[hx,hy,.071],[hx-.012,hy,.081],[hx-.055,hy-.002,.081],[hx-.113,hy-.006,.078]],.011,hardware,32);
-    obj(new T.SphereGeometry(.011,16,10),hardware,door,hx-.113,hy-.006,.078);
-    rounded(door,hx,hy-.055,.035,.012,.023,.003,.003,dark);
+    rounded(movingLeaf,hx,hy-.015,.025,.049,.143,.015,.012,hardware);
+    cyl(movingLeaf,hx,hy,.044,.018,.027,hardware).rotation.x=Math.PI/2;
+    tube(movingLeaf,[[hx,hy,.045],[hx,hy,.071],[hx-.012,hy,.081],[hx-.055,hy-.002,.081],[hx-.113,hy-.006,.078]],.011,hardware,32);
+    obj(new T.SphereGeometry(.011,16,10),hardware,movingLeaf,hx-.113,hy-.006,.078);
+    rounded(movingLeaf,hx,hy-.055,.035,.012,.023,.003,.003,dark);
     for(const y of [-.75,0,.75]){
       const x=-w/2+.028;
       rounded(door,x+.015,y,.024,.044,.077,.005,.004,frame);
       for(let j=0;j<3;j++)obj(geometry('door-hinge-barrel',()=>new T.CylinderGeometry(.009,.009,.023,24)),hardware,door,x-.013,y+(j-1)*.025,.038);
     }
+    return pivot;
   }
   function poster(a){
     const {x,y,z,w,h,angle,rotation,opacity,url,style}=a,g=node(x,y,z,angle);
-    g.rotateZ(rotation);excluded.add(g);
+    // Воспроизводимый индивидуальный перекос, не меняющий остальные процедурные объекты.
+    let hsh=0x811c9dc5;for(const c of a.id)hsh=Math.imul(hsh^c.charCodeAt(0),0x01000193)>>>0;
+    const tilt=a.id==='aboveBin'?0:((hsh%1001)/1000-.5)*.105;
+    g.rotateZ(rotation+tilt);excluded.add(g);
     const mat=prints[style].clone();mat.side=T.DoubleSide;mat.transparent=opacity<1;mat.opacity=opacity;
     const geo=new T.PlaneGeometry(w,h,12,16),pos=geo.attributes.position;
     for(let i=0;i<pos.count;i++){
@@ -513,7 +522,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       pos.setZ(i,.0015+.019*u**10*(1-v)**7+.008*(1-u)**8*v**6+.001*Math.sin(u*21+v*9)*Math.sin(v*Math.PI))
     }
     geo.computeVertexNormals();obj(geo,mat,g,0,0,0,false);
-    for(const s of [-1,1])box(g,s*(w*.5-.035),h*.5-.018,.011,.068,.026,.001,M.paper,false).rotation.z=s*.15;
+    if(a.id==='aboveBin')for(const s of [-1,1])box(g,s*(w*.5-.035),h*.5-.018,.011,.068,.026,.001,M.paper,false).rotation.z=s*.15;
     loadAsset(url,t=>{const factor=(t.image.width/t.image.height)/(w/h);g.scale.set(Math.min(1,factor),Math.min(1,1/factor),1);mat.transparent=true;mat.depthWrite=false;mat.map=t;mat.needsUpdate=true})
   }
   function tag(g,w,h,a){

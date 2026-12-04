@@ -1,4 +1,4 @@
-/* ОСМ v13 · prime-FM / Euler-zeta + непрерывный 8-step Freakmod · additive drone. Один транспорт Web Audio, без зависимостей.
+/* ОСМ v15 · prime-FM / Euler-zeta + непрерывный 8-step Freakmod · additive drone. Один транспорт Web Audio, без зависимостей.
  * Сид в URL: ?seed=8HEX. Все музыкальные события и импульсы эффектов детерминированы.
  * Громкость/положение слушателя не влияют на последовательность генерации. */
 (() => {
@@ -204,6 +204,11 @@
       l.connect(merge,0,0);r.connect(merge,0,1);merge.connect(ret).connect(mixBus);fxIns.push(input);wet.push(ret);
     }
     const driveCurve=amount=>{const c=new Float32Array(2049);for(let i=0;i<c.length;i++){const x=i/1024-1;c[i]=Math.tanh(x*amount)}return c};
+    // Только обработанный дрон просачивается в первую комнату. Отдельный моно LP,
+    // без FM и без изменения существующего микса, посылов или транспорта.
+    const leakLP=filt(ctx,'lowpass',105,.707),leakLP2=filt(ctx,'lowpass',125,.707),leak=gain(ctx,0);
+    leakLP.channelCount=1;leakLP.channelCountMode='explicit';
+    leakLP.connect(leakLP2).connect(leak);
     let fmControls;
     const families=['drone','fm'].map((_,i)=>{
       const input=gain(ctx),dry=gain(ctx,[1.04,.84][i]);let source=input;
@@ -225,6 +230,7 @@
         fmControls={volume,bypass,low,high,lowMix,highMix};
       }
       source.connect(dry).connect(mixBus);
+      if(i===0)source.connect(leakLP);
       const sends=[.20,.07,.08,.10].map((v,j)=>{const n=gain(ctx,v);source.connect(n).connect(fxIns[j]);return n});
       return {input,dry,sends};
     });
@@ -242,10 +248,11 @@
     const outputGate=gain(ctx,1);
     // Фиксированный makeup до защиты; пользовательский мастер после неё.
     // Запас 75→100% теперь не поглощается лимитером; обе семьи и FX масштабируются вместе.
+    const leakFade=gain(ctx,0);leak.connect(leakFade).connect(makeup);
     mixBus.connect(hp).connect(comp).connect(form).connect(perception).connect(level).connect(makeup).connect(limiter).connect(ceiling).connect(master).connect(outputGate).connect(output);
-    const graph={families,fm,sampleRate:ctx.sampleRate,form,perception,level,master,analyzer,wet,outputGate,
+    const graph={families,fm,leak,leakFade,sampleRate:ctx.sampleRate,form,perception,level,master,analyzer,wet,outputGate,
       fmSendMode:null,lastSeqRevision:-1,primeSends:[.20,.07,.08,.10],
-      dispose(){outputGate.disconnect();for(const n of feedbackNodes)n.disconnect();for(const f of families)f.input.disconnect();fm.primeGate.disconnect();fm.seqGate.disconnect();}};
+      dispose(){outputGate.disconnect();for(const n of feedbackNodes)n.disconnect();for(const f of families)f.input.disconnect();fm.primeGate.disconnect();fm.seqGate.disconnect();leak.disconnect();leakFade.disconnect();}};
     applyFMFilter(graph,fmFilter,ctx.currentTime,true);return graph;
   }
   function panner(ctx,where){const p=ctx.createStereoPanner();p.pan.value=where;return p}
@@ -356,7 +363,7 @@
     }
   }
   let ctx=null,graph=null,origin=0,cursor=0,cycle=0,cyclePlan=timeline(plan),timer=null,started=false,state='silence',slider=null,api=null,volume=C.defaultVolume;
-  let target=[150,0],motion=null,analysisBuffer=null,coneEnvelope=0,ledEnvelope=0,ledBaseline=0,ledPulse=0,lastLedTime=null,lastLedTrigger=-Infinity;
+  let leakTarget=0, target=[150,0],motion=null,analysisBuffer=null,coneEnvelope=0,ledEnvelope=0,ledBaseline=0,ledPulse=0,lastLedTime=null,lastLedTrigger=-Infinity;
   const clock=()=>ctx?.currentTime??0;
   function commitMode(now){
     if(pendingMode&&now>=pendingAt){
@@ -428,6 +435,7 @@
     if(started||!ctx||ctx.state!=='running')return;
     origin=clock()+.08;cursor=0;cycle=0;cyclePlan=timeline(plan);seqModel=sequenceModel(seedInt);seqTick=0;seqHistory=[];primeHistory=[];started=true;
     graph.form.gain.setValueAtTime(0,origin);graph.form.gain.linearRampToValueAtTime(1,origin+5);
+    graph.leakFade.gain.setValueAtTime(0,origin);graph.leakFade.gain.linearRampToValueAtTime(1,origin+5);
     pump();timer=setInterval(pump,C.schedulerMs);
   }
   function parameters(name){const [f,d]=C.states[name]||C.states.silence;return [f,db(d)]}
@@ -438,11 +446,17 @@
     const t=clock();graph.perception.frequency.setTargetAtTime(Math.min(pair[0],ctx.sampleRate*.475),t,seconds);
     graph.level.gain.setTargetAtTime(pair[1],t,seconds);
   }
+  function setLeak(value){
+    value=clamp(Number(value)||0,0,.060);
+    if(Math.abs(value-leakTarget)<.00015&&value!==0)return;
+    if(value===leakTarget)return;
+    leakTarget=value;if(graph)graph.leak.gain.setTargetAtTime(value,clock(),.12);
+  }
   async function activate(){
-    if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Web Audio недоступен');ctx=new AC({latencyHint:'playback'});graph=makeGraph(ctx);graph.master.gain.value=volume;analysisBuffer=new Float32Array(graph.analyzer.fftSize);apply(target)}
+    if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Web Audio недоступен');ctx=new AC({latencyHint:'playback'});graph=makeGraph(ctx);graph.master.gain.value=volume;analysisBuffer=new Float32Array(graph.analyzer.fftSize);apply(target);graph.leak.gain.value=leakTarget}
     if(ctx.state!=='running')await ctx.resume();
     if(ctx.state!=='running')throw Error('AudioContext не активирован');
-    if(state!=='silence'||motion&&motion.to[1]>0)begin();
+    begin(); // Вход по E запускает общий транспорт даже в первой комнате.
   }
   async function restart(value){
     if(!/^[0-9a-f]{1,8}$/i.test(value))throw Error('Invalid seed');
@@ -451,7 +465,7 @@
     const old=graph;seedInt=parseInt(value,16)>>>0;seed=seedInt.toString(16).toUpperCase().padStart(8,'0');
     plan=planFor(seedInt,0);cyclePlan=timeline(plan);cycle=0;cursor=0;seqModel=sequenceModel(seedInt);seqTick=0;seqHistory=[];primeHistory=[];coneEnvelope=0;ledEnvelope=ledBaseline=ledPulse=0;lastLedTime=null;lastLedTrigger=-Infinity;
     if(old){const t=clock();old.outputGate.gain.setTargetAtTime(0,t,.035);setTimeout(()=>old.dispose(),350);}
-    if(ctx){graph=makeGraph(ctx);graph.master.gain.value=volume;analysisBuffer=new Float32Array(graph.analyzer.fftSize);apply(target);}
+    if(ctx){graph=makeGraph(ctx);graph.master.gain.value=volume;analysisBuffer=new Float32Array(graph.analyzer.fftSize);apply(target);graph.leak.gain.value=leakTarget;}
     await activate();if(wasStarted)begin();return seed;
   }
   function setState(next){state=next;motion=null;if(next!=='silence'&&ctx?.state==='running')begin();apply(parameters(next),.07)}
@@ -486,7 +500,7 @@
     slider=document.createElement('input');slider.id='audioVolume';slider.type='range';slider.min='0';slider.max='100';slider.step='1';slider.value=String(Math.round(volume*100));slider.setAttribute('aria-label','Громкость');
     slider.addEventListener('input',()=>{volume=Number(slider.value)/100;if(graph)graph.master.gain.setTargetAtTime(volume,clock(),.045)});
     wrap.append(zero,slider);osm.audio.controls.replaceChildren(wrap);
-    osm.audio.connect({activate,setState,beginTransition,setMotionProgress});
+    osm.audio.connect({activate,setState,beginTransition,setMotionProgress,setLeak});
   }
   async function renderTest(seconds=45,mode=fmMode,testVolume=1){
     if(!['Prime','Sequencer'].includes(mode))throw Error('Unknown FM mode');

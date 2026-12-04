@@ -52,7 +52,10 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 #frameWrap iframe{width:100%;height:100%;border:0;background:white}
 #frameMsg{margin:24px;text-align:center;max-width:28em;line-height:1.5;color:#d4d5d1}
 #frameMsg a{margin-top:10px;text-decoration:none}
-#boot{position:absolute;inset:0;display:grid;place-items:center;background:#20221f;color:white;text-align:center;padding:24px}
+#boot{position:absolute;inset:0;display:grid;place-items:center;background:#20221f;color:white;text-align:center;padding:24px;z-index:10}
+#entryGate{position:absolute;inset:0;display:grid;place-items:center;background:#000;z-index:9;color:white}
+#enterExhibition{background:transparent;color:white;font:500 15px/1.2 Arial,sans-serif;letter-spacing:.02em;padding:22px;display:flex;align-items:center;gap:10px}
+#enterExhibition kbd{font:inherit;border:1px solid #777;border-radius:4px;padding:3px 6px}
 
 
 #techPanel{position:fixed;inset:0;background:#0007;display:grid;place-items:center;padding:24px}
@@ -95,10 +98,10 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
   <div class="techDialog" tabindex="-1">
     <p class="techTitle">Сервисный доступ</p>
     <form id="techForm" class="techGrid" autocomplete="off">
-      <label>Ширина обоих лучей <span class="techValue" id="beamValue"></span><input id="beamAngle" type="range" min="18" max="120" step="1"></label>
+      <label>Ширина четырёх лучей <span class="techValue" id="beamValue"></span><input id="beamAngle" type="range" min="18" max="120" step="1"></label>
       <label>Мощность прожекторов <span class="techValue" id="powerValue"></span><input id="beamPower" type="range" min="0" max="180" step="1"></label>
       <label>Цвет прожекторов<input id="beamColor" type="color" value="#f6bf0f"></label>
-      <label>Баланс PAR (передний / задний) <span class="techValue" id="beamBalanceValue"></span><input id="beamBalance" type="range" min="0" max="100" step="1"></label>
+      <label>Баланс спотов (передняя / задняя пара) <span class="techValue" id="beamBalanceValue"></span><input id="beamBalance" type="range" min="0" max="100" step="1"></label>
       <label>Настольная лампа <span class="techValue" id="deskLampValue"></span><input id="deskLampPower" type="range" min="0" max="1000" step="1"></label>
       <label>SEED<input id="seedInput" type="text" maxlength="8" inputmode="latin" spellcheck="false" placeholder="8HEX"></label>
       <label>Громкость FM <span class="techValue" id="fmVolumeValue"></span><input id="fmVolume" type="range" min="0" max="100" step="1"></label>
@@ -111,10 +114,11 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
   </div>
 </div>
 
+<div id="entryGate" hidden><button id="enterExhibition" type="button">Войти <kbd>E</kbd></button></div>
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=14"></script>
-<script src="./sound.js?v=14"></script>
+<script src="./visual.js?v=15"></script>
+<script src="./sound.js?v=15"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -287,8 +291,24 @@ function printTexture(type){
   })
 }
 let assetDirty=false;
-const loader=new T.TextureLoader();
-function loadAsset(url,apply){if(!url)return;loader.load(url,t=>{t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());apply(t);assetDirty=true},undefined,()=>console.warn('Не загружено изображение:',url))}
+const loader=new T.TextureLoader(),assetJobs=[];
+let assetDone=0;
+function loadAsset(url,apply){
+  if(!url)return;
+  // Каждый запрос заканчивается загрузкой, ошибкой или таймаутом. После входа карты не подменяются.
+  assetJobs.push(new Promise(resolve=>{
+    let settled=false;
+    function finish(){if(settled)return;settled=true;clearTimeout(timeout);assetDone++;el('boot').textContent=`Загрузка изображений: ${assetDone} / ${assetJobs.length}`;resolve();}
+    const timeout=setTimeout(()=>{console.warn('Таймаут изображения:',url);finish()},20000);
+    try{loader.load(url,t=>{
+      if(settled){t.dispose();return}
+      try{t.colorSpace=T.SRGBColorSpace;t.anisotropy=Math.min(4,renderer.capabilities.getMaxAnisotropy());apply(t);assetDirty=true}
+      catch(err){console.warn('Ошибка обработки изображения:',url,err);t.dispose()}
+      finally{finish()}
+    },undefined,()=>{console.warn('Не загружено изображение:',url);finish()})}
+    catch(err){console.warn('Ошибка загрузки:',url,err);finish()}
+  }));
+}
 const prints=['wave','signal','type'].map(k=>material('#fff',0,.94,{map:printTexture(k)}));
 function tagTexture(spec,source){
   const aspect=source?source.width/source.height:spec.w/spec.h;
@@ -334,14 +354,18 @@ for(const s of [-1,1]){
   box(scene,s*(half-.012),.05,(end+frontWall)/2,.022,.10,end-frontWall,M.iron);
   box(scene,s*(half-.010),.045,(frontWall-end)/2,.018,.09,end+frontWall,M.ceiling)
 }
-box(scene,0,R.height/2,end+.07,R.width,R.height,.14,M.plaster,false);
+// Реальный дверной проём вместо сплошной стены за дверью.
+const doorWidth=R.entranceWidth,doorHeight=2.10,sideWidth=(R.width-doorWidth)/2;
+for(const sign of [-1,1])box(scene,sign*(doorWidth/2+sideWidth/2),R.height/2,end+.07,sideWidth,R.height,.14,M.plaster,false);
+box(scene,0,(doorHeight+R.height)/2,end+.07,doorWidth,R.height-doorHeight,.14,M.plaster,false);
+box(scene,0,-.06,end+.32,doorWidth,.12,.64,M.black,false);
 box(scene,0,R.height/2,-end-.07,R.width,R.height,.14,M.white,false);
 box(scene,0,R.height+.06,(frontWall+end)/2,R.width,.12,end-frontWall,M.ceiling,false);
 box(scene,0,R.height+.06,(frontWall-end)/2,R.width,.12,end+frontWall,M.hallCeiling,false);
 
 const visual=window.createOSMVisual({T,C,ASSETS,M,scene,canvasTexture,material,node,obj,box,bar,cyl,
   contact,loadAsset,geometry,prints,frontWall,hallWall,aisleZ,invalidate:()=>{assetDirty=true}});
-visual.entranceDoor();
+const entranceDoor=visual.entranceDoor();
 visual.divider();
 ASSETS.posters.forEach(visual.poster);
 ASSETS.graffiti.filter(g=>g.parent!=='bin').forEach(g=>graffiti(g,scene));
@@ -421,22 +445,22 @@ crtMat.onBeforeCompile=shader=>{
       vec2 uvC=vMapUv;
       float slow=sin(crtTime*.173)+.43*sin(crtTime*.071+1.8);
       float epoch=floor(crtTime*.19);
-      float burst=pow(max(0.0,sin(fract(crtTime*.19)*3.14159265)),7.0)*step(.63,crtNoise(vec2(epoch,9.0)));
+      float burst=pow(max(0.0,sin(fract(crtTime*.19)*3.14159265)),7.0)*step(.40,crtNoise(vec2(epoch,9.0)));
       float line=crtNoise(vec2(floor(uvC.y*240.0),floor(crtTime*11.0)))-.5;
-      float drift=sin(crtTime*.91+slow+uvC.y*19.0)*(.0007+.00045*slow);
+      float drift=sin(crtTime*.91+slow+uvC.y*19.0)*(.0017+.00105*slow);
       float disturbance=exp(-pow(abs(uvC.y-fract(.31+crtTime*.039))*19.0,2.0));
-      uvC.x=clamp(uvC.x+drift+line*(.0006+burst*.0024)*disturbance,0.0,1.0);
-      uvC.y=clamp(uvC.y+.00045*sin(crtTime*.37+uvC.y*11.0),0.0,1.0);
+      uvC.x=clamp(uvC.x+drift+line*(.0018+burst*.009)*disturbance + burst*.006*sin(uvC.y*92.0)*disturbance,0.0,1.0);
+      uvC.y=clamp(uvC.y+.0012*sin(crtTime*.37+uvC.y*11.0),0.0,1.0);
       vec4 sampledDiffuseColor=texture2D(map,uvC);
-      float scan=.985+.015*cos(vMapUv.y*6.2831853*190.0);
-      float bandDist=(fract(vMapUv.y+crtTime*.095+.085*sin(crtTime*.21)+.035*sin(crtTime*.071))-.52)*13.0;
+      float scan=.969+.031*cos(vMapUv.y*6.2831853*190.0);
+      float bandDist=(fract(vMapUv.y+crtTime*.13+.13*sin(crtTime*.21)+.06*sin(crtTime*.071))-.52)*13.0;
       float band=exp(-bandDist*bandDist);
-      float noise=(crtNoise(floor(uvC*vec2(320.0,220.0))+vec2(0.0,floor(crtTime*9.0)))-.5)*(.022+burst*.021);
-      sampledDiffuseColor.rgb*=scan*(1.0-(.052+.018*sin(crtTime*.37))*band+noise+.006*sin(crtTime*1.7+slow)-burst*disturbance*.035);
+      float noise=(crtNoise(floor(uvC*vec2(320.0,220.0))+vec2(0.0,floor(crtTime*9.0)))-.5)*(.043+burst*.037);
+      sampledDiffuseColor.rgb*=scan*(1.0-(.18+.045*sin(crtTime*.37))*band+noise+.016*sin(crtTime*1.7+slow)-burst*disturbance*.075);
       diffuseColor*=sampledDiffuseColor;
     #endif`);
 };
-crtMat.customProgramCacheKey=()=> 'osm-crt-v14';
+crtMat.customProgramCacheKey=()=> 'osm-crt-v15';
 const monitor=obj(crtGeo,crtMat,desk,monX,monY+screen.glassY,monZ+screen.glassZ,false);monitor.rotation.y=screen.angle;
 loadAsset(ASSETS.monitorImage,t=>{
   const image=t.image,aspect=screen.w/screen.h;
@@ -501,30 +525,30 @@ function applyDeskLamp(){
   visual.deskLamp.setBulb(factor);
 }
 applyDeskLamp();
-// Два PAR на потолке, направленные на противоположные лицевые панели шкафа.
-const yokeMat=material('#121413',.18,.84),parMat=material('#0b0c0c',.10,.72),lensMat=material('#e8ebdf',0,.18,{emissive:0xf6f3dd,emissiveIntensity:.10*L.hallLevel});
-function makePAR(side){
-  const rig=node(S.x+side*.40,R.height-.16,S.z+side*1.28);
-  obj(new T.BoxGeometry(.02,.20,.02),yokeMat,rig,-.14,0,0);
-  obj(new T.BoxGeometry(.02,.20,.02),yokeMat,rig,.14,0,0);
-  obj(new T.CylinderGeometry(.014,.014,.30,18),yokeMat,rig,0,.10,0).rotation.z=Math.PI/2;
-  const body=node(0,-.08,0,0,rig),target=vec(S.x,S.base+.48*S.h,S.z+side*(S.d/2+.03));
-  body.quaternion.setFromUnitVectors(vec(0,-1,0),target.clone().sub(vec(rig.position.x,rig.position.y-.08,rig.position.z)).normalize());
-  obj(new T.CylinderGeometry(.15,.18,.28,28,1,true),parMat,body,0,0,0);
-  obj(new T.CylinderGeometry(.08,.08,.028,28),parMat,body,0,.125,0);
-  obj(new T.CylinderGeometry(.168,.168,.016,28),parMat,body,0,-.14,0);
-  obj(new T.CylinderGeometry(.132,.150,.018,28),lensMat,body,0,-.146,0,false);
+// Четыре компактных цилиндрических спота: диаметр 72 мм (1/5 прежнего PAR).
+const parMat=material('#111211',.12,.69),lensMat=material('#e8ebdf',0,.28,{emissive:0xf6f3dd,emissiveIntensity:.10*L.hallLevel});
+function makeSpot(xside,zside){
+  const rig=node(S.x+xside*.91,R.height-.012,S.z+zside*1.12);
+  obj(new T.CylinderGeometry(.043,.043,.018,24),parMat,rig,0,-.009,0);
+  obj(new T.CylinderGeometry(.009,.009,.09,16),parMat,rig,0,-.055,0);
+  const body=node(0,-.10,0,0,rig);
+  const target=rack.localToWorld(vec(xside*(S.w/2-.035),S.base+S.h*.52,zside*(S.d/2-.035)));
+  body.quaternion.setFromUnitVectors(vec(0,-1,0),target.clone().sub(vec(rig.position.x,rig.position.y-.10,rig.position.z)).normalize());
+  obj(new T.CylinderGeometry(.036,.036,.132,32),parMat,body,0,-.060,0);
+  obj(new T.CylinderGeometry(.035,.035,.009,32),parMat,body,0,-.129,0);
+  obj(new T.CylinderGeometry(.029,.029,.003,32),lensMat,body,0,-.134,0,false);
   rig.updateWorldMatrix(true,true);
-  const source=body.localToWorld(vec(0,-.175,0));
+  const source=body.localToWorld(vec(0,-.141,0));
   const light=spot(source.toArray(),target.toArray(),L.hallColor,0,.77,9,true);
   light.penumbra=.68;light.shadow.radius=3;light.shadow.focus=1;
   return light;
 }
-const hallSpots=[makePAR(1),makePAR(-1)];
+rack.updateWorldMatrix(true,true);
+const hallSpots=[makeSpot(-1,1),makeSpot(1,1),makeSpot(-1,-1),makeSpot(1,-1)];
 // Рассеянная составляющая без дополнительных точечных источников и бликов у пола.
 const directScale=4.0,bounceScale=.012;
 const hallBounce=new T.HemisphereLight(0xffffff,0xffffff,0);scene.add(hallBounce);
-const hallLights=hallSpots.map((light,i)=>({light,get level(){return hallControl.power*L.hallLevel*directScale*(i===0?hallControl.balance/100:1-hallControl.balance/100)}}));
+const hallLights=hallSpots.map((light,i)=>({light,get level(){return hallControl.power*L.hallLevel*directScale*(i<2?hallControl.balance/200:(100-hallControl.balance)/200)}}));
 function updateBounce(roomMix){
   const power=hallLights.reduce((sum,item)=>sum+item.level,0)*(1-roomMix);
   hallBounce.color.copy(hallSpots[0].color).lerp(new T.Color('#c6c5bd'),.48);
@@ -568,6 +592,7 @@ const s=STATES,player={state:s.ENTRY,x:V.spawn.x,y:V.stand,z:V.spawn.z,yaw:V.spa
 let motion=null,active=false,started=false,dragMode=false,dragId=null,modal='',
   selected=null,returnPoint=null,originSide='aisle',headCenter=0,current=null,lastAisleDir=1;
 let lastMouseMove=performance.now(),volumeDragging=false;
+let entered=false,ready=false,entryAnimation=null;
 const keys=new Set(),distance=(a,b)=>Math.hypot(a.x-b.x,a.z-b.z);
 const angleDiff=(a,b)=>Math.atan2(Math.sin(a-b),Math.cos(a-b));
 function forwardYaw(a,b){return Math.atan2(-(b.x-a.x),-(b.z-a.z))}
@@ -791,7 +816,7 @@ function eyeMotion(dt,travel,guided){
   if(!restPitch&&Math.abs(restPitchOffset)<.00001)restPitchOffset=0
 }
 function look(dx,dy,factor){
-  if(!active||motion||modal)return;
+  if(!active||motion||modal||entryAnimation)return;
   const bounded=[s.DESK,s.SIT,s.LIE].includes(player.state);
   let yaw=aimYaw-dx*factor;
   if(bounded){const center=aimYaw+angleDiff(headCenter,aimYaw);yaw=center+clamp(angleDiff(yaw,center),-V.headYaw,V.headYaw);}
@@ -859,7 +884,7 @@ function updateUI(){
 }
 function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch+restPitchOffset,player.yaw+restYawOffset,0,'YXZ');cam.updateMatrixWorld()}
 function invoke(){if(motion||modal)return;const wasActive=active;if(!wasActive&&![s.SIT,s.LIE].includes(player.state))return;syncCamera();const a=chooseAction();if(a){a.fn();if(!wasActive&&motion)engage()}}
-function controlPanelAccess(){return !modal}
+function controlPanelAccess(){return entered&&!entryAnimation&&!modal}
 function syncTechPanel(){
   const angle=el('beamAngle'),power=el('beamPower'),color=el('beamColor');
   if(!angle||!power||!color)return;
@@ -919,7 +944,7 @@ function fallback(){
   active=true;started=true;dragMode=true;lastMouseMove=performance.now();canvas.focus({preventScroll:true});updateUI();flash('Для обзора перетаскивай сцену мышью')
 }
 function engage(){
-  if(modal||active)return;
+  if(!entered||modal||active)return;
   AUDIO.activate();canvas.focus({preventScroll:true});
   if(!canvas.requestPointerLock){fallback();return}
   try{const p=canvas.requestPointerLock();if(p?.catch)p.catch(fallback)}catch{fallback()}
@@ -952,6 +977,8 @@ for(const event of ['pointerup','pointercancel'])window.addEventListener(event,(
 el('audioControls').addEventListener('input',()=>{lastMouseMove=performance.now()});
 const movementKeys=new Set(['KeyQ','KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 window.addEventListener('keydown',e=>{
+  if(!entered){if(ready&&e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();enterExhibition()}return}
+  if(entryAnimation&&e.code!=='Escape')return;
   if(e.code==='Escape'){if(modal==='site')closeSite();else if(modal==='tech')closeTechPanel();else stopControl();return}
   if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&e.code==='KeyE'&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();leavePlace();engage();return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
@@ -1030,13 +1057,42 @@ const AUDIO={
   },
   beginTransition(next){if(adapter?.beginTransition)safeAudio(()=>adapter.beginTransition(next))},
   setMotionProgress(value){if(adapter?.setMotionProgress)safeAudio(()=>adapter.setMotionProgress(value))},
+  setLeak(value){if(adapter?.setLeak)safeAudio(()=>adapter.setLeak(value))},
   get controls(){return el('audioControls')},
   get state(){return audioName}
 };
 window.OSM=Object.freeze({audio:AUDIO,setConeAmplitude:visual.setConeAmplitude,get visitorState(){return player.state}});
 window.OSMSound?.connect(window.OSM);
-window.addEventListener('pointerdown',()=>AUDIO.activate(),true);
-window.addEventListener('keydown',e=>{if(!e.repeat)AUDIO.activate()},true);
+window.addEventListener('pointerdown',()=>{if(entered)AUDIO.activate()},true);
+window.addEventListener('keydown',e=>{if(entered&&!e.repeat)AUDIO.activate()},true);
+function enterExhibition(){
+  if(!ready||entered)return;
+  entered=true;entryAnimation={elapsed:0};
+  player.x=V.spawn.x;player.z=end+.40;player.y=V.stand;player.yaw=0;player.pitch=-.07;resetInput();
+  el('veil').style.opacity='1';el('entryGate').hidden=true;el('ui').hidden=true;
+  AUDIO.activate();engage();dirty=true;
+}
+el('enterExhibition').addEventListener('click',enterExhibition);
+function tickEntrance(dt){
+  const m=entryAnimation;m.elapsed+=dt;const t=m.elapsed;
+  const open=T.MathUtils.smoothstep(t,.10,.72)*(1-T.MathUtils.smoothstep(t,1.75,2.48));
+  entranceDoor.rotation.y=-1.65*open;renderer.shadowMap.needsUpdate=true;
+  const walk=T.MathUtils.smoothstep(t,.72,1.75);
+  player.z=lerp(end+.40,end-1.62,walk);
+  const look=T.MathUtils.smoothstep(t,1.45,2.48);player.yaw=V.spawn.yaw*look;player.pitch=lerp(-.07,V.spawn.pitch,look);resetInput();
+  if(t>=2.48){entryAnimation=null;entranceDoor.rotation.y=0;el('ui').hidden=false;state(s.ENTRY);}
+}
+// Утечка баса через лаз: отдельная от общего микса, непрерывная по координатам.
+function exteriorLeak(){
+  const outside=v=>[s.ENTRY,s.DESK,s.MESH,s.AISLE].includes(v);
+  let weight=outside(player.state)?1:0;
+  if(motion){const q=clamp(motion.progressTime/motion.total,0,1);weight=lerp(Number(outside(motion.frames[0].state)),Number(outside(motion.next)),q);}
+  const d=Math.hypot(player.x-R.holeX,player.z-frontWall);
+  const near=1-T.MathUtils.smoothstep(d,.35,4.65);
+  const nearBin=rectDistance(player,entrySolids[0]);
+  const binMute=player.z>R.fenceZ?T.MathUtils.smoothstep(nearBin,.30,.85):1;
+  return entered?weight*near**1.5*binMute*.060:0;
+}
 let dirty=true;
 function resize(){
   dirty=true;
@@ -1095,7 +1151,8 @@ function observeQuality(time,continuous){
 function draw(time){
   const dt=Math.min(.05,Math.max(0,(time-prevTime)/1000));prevTime=time;
   let clothChanged=false;
-  if(active&&!modal){
+  if(entryAnimation){tickEntrance(dt)}
+  else if(active&&!modal){
     const x=player.x,z=player.z,guided=!!motion;
     if(guided){tickMotion(dt);resetInput()}else{settleLook(dt);move(dt)}
     eyeMotion(dt,Math.hypot(player.x-x,player.z-z),guided);
@@ -1107,7 +1164,8 @@ function draw(time){
     if(label!==priorLabel||el('action').hidden===actionVisible()||el('pause').hidden===pauseVisible()||el('audioControls').hidden===meditationControlsVisible()){priorLabel=label;updateUI()}
   }
   const blind=player.state===s.CRAWL?1-clamp((Math.abs(player.z-curtainZ)-.035)/.12,0,1):0;
-  el('veil').style.opacity=String(blind);
+  el('veil').style.opacity=String(entryAnimation?1-T.MathUtils.smoothstep(entryAnimation.elapsed,.05,.53):blind);
+  if(entered)AUDIO.setLeak(exteriorLeak());
   if(!document.hidden&&!modal){
     const sample=window.OSMSound?.coneSample(time/1000)??0;
     for(const p of places)visual.setConeAmplitude(p.index,sample);
@@ -1118,9 +1176,9 @@ function draw(time){
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
   if(modal==='tech'&&time>=fmPanelNext){fmPanelNext=time+200;syncFMPanel()}
   let crtChanged=false;
-  if(!document.hidden&&modal!=='site'&&!reduced.matches&&player.z>R.fenceZ-.1&&time-crtLast>=1000/24){
+  if(!document.hidden&&modal!=='site'&&!reduced.matches&&player.z>R.fenceZ-.1&&time-crtLast>=1000/30){
     cam.getWorldDirection(crtDir);crtTo.copy(screenWorld).sub(cam.position);
-    if(crtTo.length()<5.5&&crtTo.normalize().dot(crtDir)>.4){crtLast=time;crtTime.value=time/1000;crtChanged=true;}
+    if(player.state===s.DESK||crtTo.length()<5.5&&crtTo.normalize().dot(crtDir)>.25){crtLast=time;crtTime.value=time/1000;crtChanged=true;}
   }
   const view=[cam.position.x,cam.position.y,cam.position.z,cam.rotation.y,cam.rotation.x];
   const moving=view.some((v,i)=>Math.abs(v-(lastView[i]??Infinity))>1e-7);
@@ -1131,8 +1189,15 @@ function draw(time){
   requestAnimationFrame(draw)
 }
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopControl();el('boot').hidden=false;el('boot').textContent='Восстанавливается 3D-пространство…'});
-canvas.addEventListener('webglcontextrestored',()=>{dirty=true;renderer.shadowMap.needsUpdate=true;el('boot').hidden=true});
-el('boot').hidden=true;el('ui').hidden=false;updateUI();requestAnimationFrame(draw)
+canvas.addEventListener('webglcontextrestored',()=>{dirty=true;renderer.shadowMap.needsUpdate=true;if(ready)el('boot').hidden=true});
+// Все карты загружены либо окончательно признаны недоступными до экрана входа.
+await Promise.all(assetJobs);
+el('boot').textContent='Подготовка пространства…';
+await new Promise(resolve=>requestAnimationFrame(resolve));
+const textures=new Set();scene.traverse(o=>{if(!o.isMesh)return;for(const m of (Array.isArray(o.material)?o.material:[o.material]))for(const v of Object.values(m))if(v?.isTexture)textures.add(v)});
+for(const texture of textures)renderer.initTexture(texture);
+updateLighting(.05);renderer.compile(scene,cam);renderer.render(scene,cam);
+ready=true;el('entryGate').hidden=false;el('boot').hidden=true;el('enterExhibition').focus({preventScroll:true});requestAnimationFrame(draw)
 }
 start().catch(err=>{console.error(err);el('boot').textContent='Не удалось открыть 3D-пространство. Проверь подключение к интернету и поддержку WebGL, затем обнови страницу.'});
 </script>
