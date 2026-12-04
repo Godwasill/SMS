@@ -45,7 +45,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 /* Наложение поверх iframe не принимает события мыши, касания или клавиатуры. */
 #frameWrap:before,#frameWrap:after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit}
 #frameWrap:before{background:repeating-linear-gradient(to bottom,transparent 0px,transparent 2px,rgba(0,0,0,.045) 2px,rgba(0,0,0,.045) 3px)}
-#frameWrap:after{background:linear-gradient(180deg,transparent 0%,transparent 43%,rgba(125,150,130,.027) 49%,rgba(0,0,0,.025) 52%,transparent 60%,transparent 100%),repeating-linear-gradient(0deg,transparent 0px,transparent 17px,rgba(0,0,0,.014) 18px,transparent 20px);background-size:100% 175%,100% 29px;animation:crtDrift 12s linear infinite}
+#frameWrap:after{background:linear-gradient(180deg,transparent 0%,transparent 43%,rgba(125,150,130,.065) 49%,rgba(0,0,0,.075) 52%,transparent 60%,transparent 100%),repeating-linear-gradient(0deg,transparent 0px,transparent 17px,rgba(0,0,0,.014) 18px,transparent 20px);background-size:100% 175%,100% 29px;animation:crtDrift 9s linear infinite}
 @keyframes crtDrift{0%{background-position:0 -100%,0 0;opacity:.6}49%{opacity:1}100%{background-position:0 175%,0 29px;opacity:.6}}
 @media(prefers-reduced-motion:reduce){#frameWrap:after{animation:none;opacity:.4}}
 #frameWrap iframe{width:100%;height:100%;border:0;background:white}
@@ -90,13 +90,14 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
   <div class="dialog" tabindex="-1"><div id="frameWrap"></div></div>
 </div>
 
-<div id="techPanel" role="dialog" aria-modal="true" aria-label="Сервисная панель сервера" hidden>
+<div id="techPanel" role="dialog" aria-modal="true" aria-label="Сервисная панель" hidden>
   <div class="techDialog" tabindex="-1">
     <p class="techTitle">Сервисный доступ</p>
     <form id="techForm" class="techGrid" autocomplete="off">
       <label>Ширина луча <span class="techValue" id="beamValue"></span><input id="beamAngle" type="range" min="18" max="120" step="1"></label>
       <label>Мощность <span class="techValue" id="powerValue"></span><input id="beamPower" type="range" min="0" max="180" step="1"></label>
-      <label>Цвет прожектора<input id="beamColor" type="color" value="#fffcf2"></label>
+      <label>Цвет прожектора<input id="beamColor" type="color" value="#f6bf0f"></label>
+      <label>Настольная лампа <span class="techValue" id="deskLampValue"></span><input id="deskLampPower" type="range" min="0" max="1000" step="1"></label>
       <label>SEED<input id="seedInput" type="text" maxlength="8" inputmode="latin" spellcheck="false" placeholder="8HEX"></label>
       <label>Громкость FM <span class="techValue" id="fmVolumeValue"></span><input id="fmVolume" type="range" min="0" max="100" step="1"></label>
       <div class="fmModes" role="group" aria-label="Режим FM"><button type="button" id="fmPrime" aria-pressed="true">Prime</button><button type="button" id="fmSeq" aria-pressed="false">Sequencer</button></div>
@@ -110,8 +111,8 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=12"></script>
-<script src="./sound.js?v=12"></script>
+<script src="./visual.js?v=13"></script>
+<script src="./sound.js?v=13"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -138,7 +139,7 @@ const CONFIG = {
     walkSpeed:1.62,fastSpeed:4.2,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,restSway:.0034,restYaw:.0068,restPitch:.0046,
     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49,standHintIdle:2.5},
-  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.035,hall:90,monitor:.36,floodColor:0xffc36b,
+  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.035,deskLampPercent:110,hall:90,monitor:.36,floodColor:0xffc36b,
     lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024,deskFadeTime:.28,
     quality:{dpr:[.75,1,1.25,1.6],shadow:[512,768,1024,1024],initial:2,adaptive:true}},
   palette:{plaster:'#a5a99c',concrete:'#888a7c',floor:'#74766c',carpet:'#9b9b95',
@@ -334,10 +335,10 @@ box(scene,0,R.height/2,end+.07,R.width,R.height,.14,M.plaster,false);
 box(scene,0,R.height/2,-end-.07,R.width,R.height,.14,M.white,false);
 box(scene,0,R.height+.06,(frontWall+end)/2,R.width,.12,end-frontWall,M.ceiling,false);
 box(scene,0,R.height+.06,(frontWall-end)/2,R.width,.12,end+frontWall,M.hallCeiling,false);
-box(scene,0,1.05,end-.015,R.entranceWidth,2.10,.03,M.iron,false);
-box(scene,-.46,1.01,end-.046,.15,.026,.05,M.steel);
+
 const visual=window.createOSMVisual({T,C,ASSETS,M,scene,canvasTexture,material,node,obj,box,bar,cyl,
   contact,loadAsset,geometry,prints,frontWall,hallWall,aisleZ,invalidate:()=>{assetDirty=true}});
+visual.entranceDoor();
 visual.divider();
 ASSETS.posters.forEach(visual.poster);
 ASSETS.graffiti.filter(g=>g.parent!=='bin').forEach(g=>graffiti(g,scene));
@@ -415,18 +416,18 @@ crtMat.onBeforeCompile=shader=>{
     float crtNoise(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
     .replace('#include <map_fragment>',`#ifdef USE_MAP
       vec2 uvC=vMapUv;
-      float drift=sin(crtTime*.61+uvC.y*19.0)*.00055;
+      float drift=sin(crtTime*.91+uvC.y*19.0)*.0011;
       uvC.x=clamp(uvC.x+drift,0.0,1.0);
       vec4 sampledDiffuseColor=texture2D(map,uvC);
       float scan=.985+.015*cos(vMapUv.y*6.2831853*190.0);
-      float bandDist=(fract(vMapUv.y+crtTime*.027)-.52)*13.0;
+      float bandDist=(fract(vMapUv.y+crtTime*.095)-.52)*13.0;
       float band=exp(-bandDist*bandDist);
-      float noise=(crtNoise(floor(uvC*vec2(320.0,220.0))+vec2(0.0,floor(crtTime*3.0)))-.5)*.018;
-      sampledDiffuseColor.rgb*=scan*(1.0-.022*band+noise+.008*sin(crtTime*1.7));
+      float noise=(crtNoise(floor(uvC*vec2(320.0,220.0))+vec2(0.0,floor(crtTime*3.0)))-.5)*.035;
+      sampledDiffuseColor.rgb*=scan*(1.0-.075*band+noise+.012*sin(crtTime*1.7));
       diffuseColor*=sampledDiffuseColor;
     #endif`);
 };
-crtMat.customProgramCacheKey=()=> 'osm-crt-v12';
+crtMat.customProgramCacheKey=()=> 'osm-crt-v13';
 const monitor=obj(crtGeo,crtMat,desk,monX,monY+screen.glassY,monZ+screen.glassZ,false);monitor.rotation.y=screen.angle;
 loadAsset(ASSETS.monitorImage,t=>{
   const image=t.image,aspect=screen.w/screen.h;
@@ -482,7 +483,15 @@ function spot(from,to,color,intensity,angle,dist,shadow){
 }
 const entryFlood=spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,.90,5.8,true);
 entryLights.push({light:entryFlood,level:entryFlood.intensity});
-const hallControl={angleDeg:82,power:118,color:'#fffcf2'};
+const hallControl={angleDeg:94,power:164,color:'#f6bf0f'};
+const deskLampControl={power:L.deskLampPercent};
+const deskLampEntry=entryLights.find(item=>item.light===visual.deskLamp.light);
+function applyDeskLamp(){
+  const factor=deskLampControl.power/100;
+  if(deskLampEntry)deskLampEntry.level=L.desk*factor;
+  visual.deskLamp.setBulb(factor);
+}
+applyDeskLamp();
 const parRig=node(S.x,R.height-.16,S.z);
 const yokeMat=material('#121413',.18,.84),parMat=material('#0b0c0c',.10,.72),lensMat=material('#e8ebdf',0,.18,{emissive:0xf6f3dd,emissiveIntensity:.10*L.hallLevel});
 obj(new T.BoxGeometry(.02,.20,.02),yokeMat,parRig,-.14,0,0);
@@ -497,23 +506,16 @@ parRig.updateWorldMatrix(true,true);
 const parSource=parBody.localToWorld(vec(0,-.16,0));
 const hallSpot=spot(parSource.toArray(),[S.x,.05,S.z],L.hallColor,L.hall*L.hallLevel,.77,13,true);
 hallSpot.penumbra=.38;hallSpot.decay=2;hallSpot.shadow.radius=2.7;hallSpot.shadow.focus=1;
-// PAR — единственный видимый источник. Четыре слабых виртуальных источника
-// моделируют рассеяние от освещённого ковролина. Без тяжёлого GI и карт теней.
-const directScale=2.4, bounceScale=.17;
-const bounceLights=Array.from({length:4},(_,i)=>{
-  const light=new T.PointLight(0xffffff,0,5,2);scene.add(light);
-  return {light,azimuth:Math.PI/4+i*Math.PI/2};
-});
+// Рассеянная составляющая PAR — без точечных источников у пола и спекулярных бликов.
+// HemisphereLight даёт только диффузную аппроксимацию отражённого света, не GI.
+const directScale=2.4, bounceScale=.011;
+const hallBounce=new T.HemisphereLight(0xffffff,0xffffff,0);scene.add(hallBounce);
 const hallLights=[{light:hallSpot,get level(){return hallControl.power*L.hallLevel*directScale}}];
 function updateBounce(roomMix){
-  const radius=Math.min(3.0,Math.max(.62,(parSource.y-.08)*Math.tan(hallSpot.angle)*.78));
   const power=hallLights[0].level*(1-roomMix);
-  for(const {light,azimuth} of bounceLights){
-    light.position.set(clamp(S.x+radius*Math.cos(azimuth),-half+.35,half-.35),.15,
-      clamp(S.z+radius*Math.sin(azimuth),-end+.35,hallWall-.35));
-    light.color.copy(hallSpot.color).multiply(new T.Color('#bcbcb6'));
-    light.intensity=power*bounceScale;
-  }
+  hallBounce.color.copy(hallSpot.color).lerp(new T.Color('#c6c5bd'),.25);
+  hallBounce.groundColor.copy(hallSpot.color).multiplyScalar(.52);
+  hallBounce.intensity=power*bounceScale;
 }
 function applyHallSpot(){
   hallSpot.color.set(hallControl.color);
@@ -862,7 +864,7 @@ function updateUI(){
 }
 function syncCamera(){cam.position.set(player.x+Math.cos(player.yaw)*sideOffset,player.y+eyeOffset,player.z-Math.sin(player.yaw)*sideOffset);cam.rotation.set(player.pitch+restPitchOffset,player.yaw+restYawOffset,0,'YXZ');cam.updateMatrixWorld()}
 function invoke(){if(motion||modal)return;const wasActive=active;if(!wasActive&&![s.SIT,s.LIE].includes(player.state))return;syncCamera();const a=chooseAction();if(a){a.fn();if(!wasActive&&motion)engage()}}
-function controlPanelAccess(){return player.state===s.HALL&&!motion&&nearSeedScreen()}
+function controlPanelAccess(){return !modal}
 function syncTechPanel(){
   const angle=el('beamAngle'),power=el('beamPower'),color=el('beamColor');
   if(!angle||!power||!color)return;
@@ -871,6 +873,8 @@ function syncTechPanel(){
   color.value=hallControl.color;
   el('beamValue').textContent=Math.round(hallControl.angleDeg)+'°';
   el('powerValue').textContent=Math.round(hallControl.power)+'%';
+  el('deskLampPower').value=String(deskLampControl.power);
+  el('deskLampValue').textContent=deskLampControl.power+'%';
   const seedField=el('seedInput'); if(seedField){seedField.value=window.OSMSound?.seed||'';seedField.placeholder='8HEX';}
   syncFMPanel(true);
 }
@@ -953,8 +957,12 @@ const movementKeys=new Set(['KeyQ','KeyA','KeyD','KeyW','KeyS','ArrowLeft','Arro
 window.addEventListener('keydown',e=>{
   if(e.code==='Escape'){if(modal==='site')closeSite();else if(modal==='tech')closeTechPanel();else stopControl();return}
   if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&e.code==='KeyE'&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();leavePlace();engage();return}
-  if(!active||modal||e.ctrlKey||e.metaKey||e.altKey)return;
-  if(e.code==='KeyT'&&!e.repeat&&controlPanelAccess()){e.preventDefault();openTechPanel();return}
+  if(e.ctrlKey||e.metaKey||e.altKey)return;
+  if(e.code==='KeyT'&&!e.repeat&&!(e.target?.tagName==='INPUT'&&['text','search','email','password','url','tel','number'].includes(e.target.type))&&e.target?.tagName!=='TEXTAREA'&&!e.target?.isContentEditable){
+    if(modal==='tech'){e.preventDefault();closeTechPanel();return}
+    if(controlPanelAccess()){e.preventDefault();openTechPanel();return}
+  }
+  if(!active||modal)return;
   if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)invoke();return}
   if(movementKeys.has(e.code)){e.preventDefault();if(!motion)keys.add(e.code)}
 });
@@ -979,6 +987,7 @@ function closeSite(){
 el('site').addEventListener('click',e=>{if(e.target===el('site'))closeSite()});
 el('techPanel').addEventListener('click',e=>{if(e.target===el('techPanel'))closeTechPanel()});
 ['beamAngle','beamPower','beamColor'].forEach(id=>el(id).addEventListener('input',setHallControlFromUI));
+el('deskLampPower').addEventListener('input',e=>{deskLampControl.power=Number(e.target.value);el('deskLampValue').textContent=deskLampControl.power+'%';applyDeskLamp();previousRoomMix=-1;dirty=true;});
 el('fmVolume').addEventListener('input',e=>{window.OSMSound?.setFMVolume(Number(e.target.value)/100);syncFMPanel()});
 el('fmFilter').addEventListener('input',e=>{window.OSMSound?.setFMFilter(Number(e.target.value)/100);syncFMPanel()});
 for(const [id,mode] of [['fmPrime','Prime'],['fmSeq','Sequencer']])el(id).addEventListener('click',()=>{window.OSMSound?.setFMMode(mode);syncFMPanel()});
@@ -1112,7 +1121,7 @@ function draw(time){
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
   if(modal==='tech'&&time>=fmPanelNext){fmPanelNext=time+200;syncFMPanel()}
   let crtChanged=false;
-  if(!document.hidden&&!modal&&!reduced.matches&&player.z>R.fenceZ-.1&&time-crtLast>=1000/24){
+  if(!document.hidden&&modal!=='site'&&!reduced.matches&&player.z>R.fenceZ-.1&&time-crtLast>=1000/24){
     cam.getWorldDirection(crtDir);crtTo.copy(screenWorld).sub(cam.position);
     if(crtTo.length()<5.5&&crtTo.normalize().dot(crtDir)>.4){crtLast=time;crtTime.value=time/1000;crtChanged=true;}
   }

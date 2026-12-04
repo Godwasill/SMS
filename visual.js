@@ -204,6 +204,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     geo.setAttribute('uv',new T.Float32BufferAttribute(uv,2));geo.setIndex(indices);geo.computeVertexNormals();
     return obj(geo,mat,parent,x,y,z)
   }
+  let deskLamp=null;
   function workstation(desk,D,monX,monY,monZ,chairZ){
     const veneer=canvasTexture(896,384,(g,w,h)=>{
       g.fillStyle='#948467';g.fillRect(0,0,w,h);
@@ -258,11 +259,13 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       [.100,.528,.41,.028],[.111,.517,.402,.028]],ivory);
     rounded(desk,monX,monY+.016,monZ+.114,.478,.343,.022,.022,trim);
     rounded(desk,monX,monY+.016,monZ+.127,.456,.318,.006,.016,black);
-    const legends=canvasTexture(384,80,(g,w,h)=>{
-      g.fillStyle='#565c51';g.fillRect(0,0,w,h);g.fillStyle='#dcddc9';g.font='bold 32px Arial';g.fillText('ОСМ',13,54);
-      g.font='18px monospace';g.fillText('ВИДЕОТЕРМИНАЛ',115,48)
+    // Векторный контур логотипа из предоставленного референса, без растрового файла.
+    const legends=canvasTexture(512,92,(g,w,h)=>{
+      g.fillStyle='#292c29';g.beginPath();
+      for(const outline of [[[0.8785,0.256],[0.9094,0.5952],[0.9084,0.6131],[0.8476,0.6071]],[[0.2928,0.2738],[0.2988,0.244],[0.3964,0.2381],[0.4084,0.256],[0.4124,0.2976],[0.4124,0.7083],[0.4104,0.7321],[0.4044,0.756],[0.3078,0.7619],[0.2968,0.75],[0.2928,0.7262],[0.2908,0.6667],[0.2908,0.3274]],[[0.7002,0.0179],[0.7002,0.9881],[0.75,0.9881],[0.75,0.0179]],[[0.761,0.9821],[0.8147,0.9881],[0.8307,0.8155],[0.9263,0.8155],[0.9422,0.9881],[1.0,0.9881],[0.9104,0.0119],[0.8486,0.0179]],[[0.6783,0.0179],[0.6125,0.0179],[0.5279,0.4821],[0.5269,0.0179],[0.4781,0.0179],[0.4781,0.9881],[0.5269,0.9881],[0.5279,0.4821],[0.6175,0.9821],[0.6892,0.9881],[0.5896,0.4762]],[[0.0,0.0238],[0.001,0.9881],[0.0478,0.9881],[0.0488,0.25],[0.1454,0.9881],[0.2271,0.9881],[0.2271,0.0179],[0.1793,0.0179],[0.1783,0.7381],[0.0837,0.0179]],[[0.254,0.1071],[0.247,0.2321],[0.247,0.7679],[0.252,0.875],[0.2639,0.9524],[0.2749,0.9821],[0.2908,1.0],[0.4124,1.0],[0.4343,0.9702],[0.4492,0.8988],[0.4552,0.8274],[0.4572,0.75],[0.4572,0.2321],[0.4502,0.1071],[0.4412,0.0536],[0.4283,0.0179],[0.4104,0.0],[0.2938,0.0],[0.2699,0.0298],[0.2629,0.0536]]]){outline.forEach(([x,y],i)=>i?g.lineTo(12+x*(w-24),6+y*(h-12)):g.moveTo(12+x*(w-24),6+y*(h-12)));g.closePath()}
+      g.fill('evenodd');
     });
-    obj(new T.PlaneGeometry(.117,.023),material('#fff',.1,.68,{map:legends}),desk,monX-.158,monY-.167,monZ+.1125,false);
+    obj(new T.PlaneGeometry(.090,.0158),material('#fff',0,.85,{map:legends,transparent:true,alphaTest:.12,depthWrite:false}),desk,monX,monY-.171,monZ+.1125,false);
     rounded(desk,monX+.180,monY-.164,monZ+.114,.046,.017,.013,.006,trim);
     box(desk,monX+.137,monY-.165,monZ+.113,.009,.004,.005,M.diode,false);
     for(const sign of [-1,1])for(let j=0;j<14;j++){
@@ -365,7 +368,12 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     rounded(tower,0,.409,.197,.168,.032,.008,.006,frame);box(tower,0,.41,.203,.139,.003,.003,black);
     cyl(tower,.065,.335,.202,.011,.006,trim).rotation.x=Math.PI/2;
     box(tower,.04,.334,.204,.008,.003,.003,M.diode);
-    tube(desk,[[monX,D.h+.13,-.27],[.035,D.h+.03,-.33],[.21,D.h+.013,-.365],[.231,.65,-.396],[.20,.20,-.410],[.09,.029,-.411],[-.4,.021,-.33],[-.49,.17,-.228]],.006,black,54);
+    // Кабель: от задней горловины CRT по столешнице и за её кромкой к задней панели ПК.
+    const cableX=-D.w*.35,cableZ=-.025-.197;
+    tube(desk,[[monX,monY-.037,monZ-.258],[monX+.025,D.h+.12,-.38],
+      [.09,D.h+.025,-.407],[.18,D.h+.005,-.415],[.20,.63,-.425],[.15,.28,-.425],
+      [.02,.064,-.421],[-.23,.042,-.407],[-.43,.067,-.381],[cableX,.15,-.34],[cableX,.24,cableZ-.007]],.006,black,80);
+    rounded(desk,cableX,.24,cableZ-.006,.025,.019,.019,.003,black);
     const seat=node(0,0,chairZ,0,desk);
     const weave=canvasTexture(128,128,(g,w,h)=>{
       const im=g.createImageData(w,h);
@@ -450,6 +458,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     bulb.scale.set(.024,.032,.024);M.lamp.color.multiplyScalar(.42);
     const pool=new T.SpotLight(C.light.lamp,C.light.desk,1.85,.94,.82,2);
     head.add(pool);pool.position.y=-.176;pool.target=node(0,-.72,0,0,head);
+    const bulbBase=M.lamp.color.clone();deskLamp={light:pool,setBulb(factor){M.lamp.color.copy(bulbBase).multiplyScalar(Math.min(2,Math.sqrt(factor)));invalidate()}};
     // Рассеянный свет кинескопа направлен от стекла к посетителю, а не прямо в столешницу.
     const screenFill=new T.SpotLight(0xcde3cf,C.light.monitor,1.7,1.02,.95,2);
     desk.add(screenFill);screenFill.position.set(monX,monY+.016,monZ+.19);
@@ -463,6 +472,35 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     for(const x of [-.03,.03]){
       const ring=lathe(wall,'socket-rounded-rim',[[0,-.002],[.020,-.002],[.025,-.001],[.026,.001],[.024,.003],[.021,.004],[.019,.002]],trim,false,40);ring.position.set(x,0,.041);ring.rotation.x=Math.PI/2;
       for(const side of [-1,1])cyl(wall,x+side*.008,.002,.044,.003,.003,black).rotation.x=Math.PI/2
+    }
+  }
+  function entranceDoor(){
+    const w=R.entranceWidth,h=2.10,d=.032;
+    const door=node(0,h/2,R.length/2-.016,Math.PI);
+    const laminate=canvasTexture(384,640,(g,w,h)=>{
+      const im=g.createImageData(w,h);let s=0xD00A;
+      const r=()=>{s=(Math.imul(s,1664525)+1013904223)>>>0;return s/4294967296};
+      const streaks=Array.from({length:w},()=>r()*5-2.5);
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const n=streaks[x]+Math.sin(x*.062+y*.005)*1.5+(r()-.5)*7,i=(y*w+x)*4;
+        im.data.set([34+n,34+n,32+n,255],i);
+      }g.putImageData(im,0,0);
+    });
+    const leaf=material('#fff',0,.86,{map:laminate,bumpMap:laminate,bumpScale:.00018});
+    const frame=material('#30312e',.08,.79),hardware=material('#777971',.28,.48),dark=material('#292b29',.1,.8);
+    box(door,0,0,0,w-.052,h-.034,d,leaf,true);
+    for(const s of [-1,1])box(door,s*(w/2-.012),0,.012,.026,h,.055,frame);
+    box(door,0,h/2-.012,.012,w,.026,.055,frame);
+    const hx=.46,hy=1.01-h/2;
+    rounded(door,hx,hy-.015,.025,.049,.143,.015,.012,hardware);
+    cyl(door,hx,hy,.044,.018,.027,hardware).rotation.x=Math.PI/2;
+    tube(door,[[hx,hy,.045],[hx,hy,.071],[hx-.012,hy,.081],[hx-.055,hy-.002,.081],[hx-.113,hy-.006,.078]],.011,hardware,32);
+    obj(new T.SphereGeometry(.011,16,10),hardware,door,hx-.113,hy-.006,.078);
+    rounded(door,hx,hy-.055,.035,.012,.023,.003,.003,dark);
+    for(const y of [-.75,0,.75]){
+      const x=-w/2+.028;
+      rounded(door,x+.015,y,.024,.044,.077,.005,.004,frame);
+      for(let j=0;j<3;j++)obj(geometry('door-hinge-barrel',()=>new T.CylinderGeometry(.009,.009,.023,24)),hardware,door,x-.013,y+(j-1)*.025,.038);
     }
   }
   function poster(a){
@@ -853,5 +891,5 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     }
     return changed
   }
-  return {workstation,subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,updateSeed,setConeAmplitude,updateSpeakerLEDs,indicators,excluded}
+  return {workstation,entranceDoor,get deskLamp(){return deskLamp},subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,updateSeed,setConeAmplitude,updateSpeakerLEDs,indicators,excluded}
 };
