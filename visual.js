@@ -3,7 +3,7 @@
 window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTexture,material,node,obj,box,bar,cyl,contact,loadAsset,geometry,prints,frontWall,hallWall,aisleZ,invalidate}){
   const R=C.room,F=C.fittings,half=R.width/2,TAU=2*Math.PI,excluded=new Set(),cones=[],lamps=[];
   let subCone=null;
-  // Общий материал десяти индикаторов: один draw-state, без десяти дополнительных ламп.
+  // Общий материал индикаторов: один draw-state, без дополнительных ламп.
   const speakerLED=material('#2c0605',0,.36,{emissive:0xff1608,emissiveIntensity:0});
   let lastPulse=-1;
   function updateSpeakerLEDs(value){
@@ -460,9 +460,9 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     head.add(pool);pool.position.y=-.176;pool.target=node(0,-.72,0,0,head);
     const bulbBase=M.lamp.color.clone();deskLamp={light:pool,setBulb(factor){M.lamp.color.copy(bulbBase).multiplyScalar(Math.min(2,Math.sqrt(factor)));invalidate()}};
     // Рассеянный свет кинескопа направлен от стекла к посетителю, а не прямо в столешницу.
-    const screenFill=new T.SpotLight(0xcde3cf,C.light.monitor,1.7,1.02,.95,2);
+    const screenFill=new T.SpotLight(0xcde3cf,C.light.monitor,2.2,1.12,.95,2);
     desk.add(screenFill);screenFill.position.set(monX,monY+.016,monZ+.19);
-    screenFill.target=node(monX,monY-.015,monZ+.95,0,desk);
+    screenFill.target=node(monX,monY-.17,monZ+.95,0,desk);
     const screenBounce=new T.PointLight(0xc1d1b9,C.light.monitor*.065,.9,2);
     desk.add(screenBounce);screenBounce.position.set(monX,monY-.06,monZ+.43);
     // Кабель-канал и накладная двойная розетка примыкают к стене за рабочим столом.
@@ -637,7 +637,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
   function container(p,B){
     contact(p,0,0,B.w*1.43,B.d*1.72);
     // Мягкий отражённый свет со стороны входной стены проявляет маркировку на теневой стороне.
-    const bounce=new T.PointLight(0xd7c7a8,.92,2.65,2);p.add(bounce);bounce.position.set(-.12,.95,1.70);
+    const bounce=new T.PointLight(0xd7c7a8,.25,2.65,2);p.add(bounce);bounce.position.set(-.12,.95,1.70);
     const map=canvasTexture(512,384,(g,w,h)=>{
       g.fillStyle='#596256';g.fillRect(0,0,w,h);
       for(let i=0;i<120;i++)stain(g,rnd()*w,range(.25,1)*h,range(5,72),range(4,42),range(.04,.14));
@@ -832,8 +832,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       grain(g,w,h,6)
     })
   }
-  let seedLabel=null;
-  function server(p,S,seed){
+  function server(p,S){
     rounded(p,0,S.base+S.h/2,0,S.w,S.h,S.d,.015,material('#343835',.13,.9));
     const faces=[0,1,2].map(i=>{
       const map=faceMap(i);return material('#b9bcb5',.09,.87,{map})
@@ -850,22 +849,6 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       for(let j=0;j<5;j++)box(p,-.18+j*.072,y,-z-.008,.055,.024,.007,black,false);
       for(let j=0;j<2;j++)box(p,.166+j*.04,y,-z-.009,.03,.038,.008,M.rubber,false)
     }
-    // Маленький служебный ЖК-дисплей в одном из серверных юнитов.
-    let display=null;
-    if(seed){
-      const y=S.base+.083+7*(S.h-.15)/15,z=S.d/2+.011;
-      rounded(p,.042,y,z+.006,.156,.041,.012,.004,black);
-      const label=canvasTexture(512,120,(g,w,h)=>{
-        g.fillStyle='#14221e';g.fillRect(0,0,w,h);
-        g.fillStyle='#728b79';g.font='26px monospace';g.fillText('SEED',20,32);
-        g.fillStyle='#a0b8a0';g.font='bold 62px monospace';g.fillText(seed,20,95);
-        g.fillStyle='rgba(0,0,0,.13)';for(let i=0;i<h;i+=4)g.fillRect(0,i,w,1);
-      });
-      seedLabel=label;
-      const mat=new T.MeshBasicMaterial({map:label,color:0x929d91,toneMapped:false});
-      display=obj(new T.PlaneGeometry(.145,.034),mat,p,.042,y,z+.013,false);
-      excluded.add(display);
-    }
     for(const s of [-1,1]){
       for(let k=0;k<17;k++)for(const z of [-.18,.15])box(p,s*(S.w/2+.002),S.base+.31+.052*k,z,.004,.010,.22,M.iron,false);
       for(const z of [-.31,.31])for(const y of [.09,S.h-.09])cyl(p,s*(S.w/2+.002),S.base+y,z,.006,.004,steel).rotation.z=Math.PI/2
@@ -874,13 +857,6 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       const x=-.18+i%4*.068,y=S.base+.083+(i+4)*(S.h-.15)/15,z=-S.d/2-.025;
       tube(p,[[x,y,z],[x,y-.04,z-.057],[-.20+i*.008,y-.21,z-.085],[-.20+i*.007,S.base+.17,z-.07],[-.16+i*.012,S.base+.11,z-.025]],.004,i%3?M.rubber:M.iron)
     }
-    return display;
-  }
-  function updateSeed(value){
-    if(!seedLabel)return;const canvas=seedLabel.image,g=canvas.getContext('2d'),w=canvas.width,h=canvas.height;
-    g.fillStyle='#14221e';g.fillRect(0,0,w,h);g.fillStyle='#728b79';g.font='26px monospace';g.fillText('SEED',20,32);
-    g.fillStyle='#a0b8a0';g.font='bold 62px monospace';g.fillText(value,20,95);
-    g.fillStyle='rgba(0,0,0,.13)';for(let i=0;i<h;i+=4)g.fillRect(0,i,w,1);seedLabel.needsUpdate=true;invalidate();
   }
   const on=new T.Color('#82a57a'),off=new T.Color('#425942');
   function indicators(time){
@@ -891,5 +867,5 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     }
     return changed
   }
-  return {workstation,entranceDoor,get deskLamp(){return deskLamp},subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,updateSeed,setConeAmplitude,updateSpeakerLEDs,indicators,excluded}
+  return {workstation,entranceDoor,get deskLamp(){return deskLamp},subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,setConeAmplitude,updateSpeakerLEDs,indicators,excluded}
 };

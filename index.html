@@ -45,8 +45,9 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 /* Наложение поверх iframe не принимает события мыши, касания или клавиатуры. */
 #frameWrap:before,#frameWrap:after{content:'';position:absolute;inset:0;z-index:2;pointer-events:none;border-radius:inherit}
 #frameWrap:before{background:repeating-linear-gradient(to bottom,transparent 0px,transparent 2px,rgba(0,0,0,.045) 2px,rgba(0,0,0,.045) 3px)}
-#frameWrap:after{background:linear-gradient(180deg,transparent 0%,transparent 43%,rgba(125,150,130,.065) 49%,rgba(0,0,0,.075) 52%,transparent 60%,transparent 100%),repeating-linear-gradient(0deg,transparent 0px,transparent 17px,rgba(0,0,0,.014) 18px,transparent 20px);background-size:100% 175%,100% 29px;animation:crtDrift 9s linear infinite}
-@keyframes crtDrift{0%{background-position:0 -100%,0 0;opacity:.6}49%{opacity:1}100%{background-position:0 175%,0 29px;opacity:.6}}
+#frameWrap:after{background:linear-gradient(180deg,transparent 0%,transparent 43%,rgba(125,150,130,.065) 49%,rgba(0,0,0,.075) 52%,transparent 60%,transparent 100%),repeating-linear-gradient(0deg,transparent 0px,transparent 17px,rgba(0,0,0,.014) 18px,transparent 20px);background-size:100% 175%,100% 29px;animation:crtDrift 13s linear infinite,crtStrength 19.7s ease-in-out infinite}
+@keyframes crtDrift{0%{background-position:0 -100%,0 0}31%{background-position:0 -14%,0 11px}74%{background-position:0 95%,0 19px}100%{background-position:0 175%,0 29px}}
+@keyframes crtStrength{0%,100%{opacity:.55}19%{opacity:.82}43%{opacity:.43}68%{opacity:1}72%{opacity:.60}91%{opacity:.72}}
 @media(prefers-reduced-motion:reduce){#frameWrap:after{animation:none;opacity:.4}}
 #frameWrap iframe{width:100%;height:100%;border:0;background:white}
 #frameMsg{margin:24px;text-align:center;max-width:28em;line-height:1.5;color:#d4d5d1}
@@ -94,9 +95,10 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
   <div class="techDialog" tabindex="-1">
     <p class="techTitle">Сервисный доступ</p>
     <form id="techForm" class="techGrid" autocomplete="off">
-      <label>Ширина луча <span class="techValue" id="beamValue"></span><input id="beamAngle" type="range" min="18" max="120" step="1"></label>
-      <label>Мощность <span class="techValue" id="powerValue"></span><input id="beamPower" type="range" min="0" max="180" step="1"></label>
-      <label>Цвет прожектора<input id="beamColor" type="color" value="#f6bf0f"></label>
+      <label>Ширина обоих лучей <span class="techValue" id="beamValue"></span><input id="beamAngle" type="range" min="18" max="120" step="1"></label>
+      <label>Мощность прожекторов <span class="techValue" id="powerValue"></span><input id="beamPower" type="range" min="0" max="180" step="1"></label>
+      <label>Цвет прожекторов<input id="beamColor" type="color" value="#f6bf0f"></label>
+      <label>Баланс PAR (передний / задний) <span class="techValue" id="beamBalanceValue"></span><input id="beamBalance" type="range" min="0" max="100" step="1"></label>
       <label>Настольная лампа <span class="techValue" id="deskLampValue"></span><input id="deskLampPower" type="range" min="0" max="1000" step="1"></label>
       <label>SEED<input id="seedInput" type="text" maxlength="8" inputmode="latin" spellcheck="false" placeholder="8HEX"></label>
       <label>Громкость FM <span class="techValue" id="fmVolumeValue"></span><input id="fmVolume" type="range" min="0" max="100" step="1"></label>
@@ -111,8 +113,8 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=13"></script>
-<script src="./sound.js?v=13"></script>
+<script src="./visual.js?v=14"></script>
+<script src="./sound.js?v=14"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -124,11 +126,12 @@ const CONFIG = {
   rack:{x:-.04,z:-1.28,w:.62,d:.78,h:1.64,base:.83,subW:.79,subH:.63,subD:.82},
   // Расположение головы на каждом коврике. Положительный Z — ближе к входу.
   places:[
-    {x:-3.28,z:-4.06,pose:'lying'}, {x:-2.00,z:-5.02,pose:'sitting'},
-    {x:0,z:-5.26,pose:'lying'}, {x:1.87,z:-5.02,pose:'sitting'},
-    {x:3.28,z:-3.87,pose:'lying'}, {x:3.43,z:-.63,pose:'lying'},
-    {x:.55,z:1.60,pose:'sitting'}, {x:-.56,z:1.60,pose:'sitting'},
-    {x:-3.27,z:1.25,pose:'lying'}, {x:-3.39,z:-1.67,pose:'lying'}],
+    {x:-3.28,z:-4.06,pose:'lying'}, {x:-1.98,z:-5.02,pose:'sitting'},
+    {x:-.04,z:-5.26,pose:'lying'}, {x:1.90,z:-5.02,pose:'sitting'},
+    {x:3.28,z:-4.06,pose:'lying'}, {x:3.36,z:-.98,pose:'lying'},
+    {x:1.38,z:1.62,pose:'sitting'}, {x:-.04,z:1.62,pose:'lying',central:true},
+    {x:-1.46,z:1.62,pose:'sitting'},
+    {x:-3.40,z:1.15,pose:'lying'}, {x:-3.36,z:-1.75,pose:'lying'}],
   fittings:{wirePitch:.115,wireRise:.157,wireRadius:.0039,wireWeave:.006,
     matWidth:.66,lyingLength:1.89,sittingLength:1.13,headMargin:.24,
     speakerRadius:.145,lyingSpeakerY:.77,sittingSpeakerY:1.84,
@@ -139,7 +142,7 @@ const CONFIG = {
     walkSpeed:1.62,fastSpeed:4.2,sideSpeed:.65,mouseSpeed:.0021,dragSpeed:.0042,
     turnTime:.036,startTime:.115,stopTime:.085,stepHeight:.013,sideStep:.0025,stepLength:.86,breathHeight:.005,breathPeriod:6.8,restSway:.0034,restYaw:.0068,restPitch:.0046,
     reach:1.15,guideSpeed:1.48,gridStep:.10,headYaw:1.49,standHintIdle:2.5},
-  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.32,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.035,deskLampPercent:110,hall:90,monitor:.36,floodColor:0xffc36b,
+  light:{sky:0xf4f5ee,ground:0x888b83,hemisphere:.105,deskAmbient:.065,hallLevel:.25*.15,hallExposure:1.83,entry:24,desk:.16,deskLampPercent:110,hall:90,monitor:.70,floodColor:0xffc36b,
     lamp:0xffdda6,hallColor:0xfffcf2,pixelRatio:1.6,shadowSize:1024,deskFadeTime:.28,
     quality:{dpr:[.75,1,1.25,1.6],shadow:[512,768,1024,1024],initial:2,adaptive:true}},
   palette:{plaster:'#a5a99c',concrete:'#888a7c',floor:'#74766c',carpet:'#9b9b95',
@@ -416,18 +419,24 @@ crtMat.onBeforeCompile=shader=>{
     float crtNoise(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
     .replace('#include <map_fragment>',`#ifdef USE_MAP
       vec2 uvC=vMapUv;
-      float drift=sin(crtTime*.91+uvC.y*19.0)*.0011;
-      uvC.x=clamp(uvC.x+drift,0.0,1.0);
+      float slow=sin(crtTime*.173)+.43*sin(crtTime*.071+1.8);
+      float epoch=floor(crtTime*.19);
+      float burst=pow(max(0.0,sin(fract(crtTime*.19)*3.14159265)),7.0)*step(.63,crtNoise(vec2(epoch,9.0)));
+      float line=crtNoise(vec2(floor(uvC.y*240.0),floor(crtTime*11.0)))-.5;
+      float drift=sin(crtTime*.91+slow+uvC.y*19.0)*(.0007+.00045*slow);
+      float disturbance=exp(-pow(abs(uvC.y-fract(.31+crtTime*.039))*19.0,2.0));
+      uvC.x=clamp(uvC.x+drift+line*(.0006+burst*.0024)*disturbance,0.0,1.0);
+      uvC.y=clamp(uvC.y+.00045*sin(crtTime*.37+uvC.y*11.0),0.0,1.0);
       vec4 sampledDiffuseColor=texture2D(map,uvC);
       float scan=.985+.015*cos(vMapUv.y*6.2831853*190.0);
-      float bandDist=(fract(vMapUv.y+crtTime*.095)-.52)*13.0;
+      float bandDist=(fract(vMapUv.y+crtTime*.095+.085*sin(crtTime*.21)+.035*sin(crtTime*.071))-.52)*13.0;
       float band=exp(-bandDist*bandDist);
-      float noise=(crtNoise(floor(uvC*vec2(320.0,220.0))+vec2(0.0,floor(crtTime*3.0)))-.5)*.035;
-      sampledDiffuseColor.rgb*=scan*(1.0-.075*band+noise+.012*sin(crtTime*1.7));
+      float noise=(crtNoise(floor(uvC*vec2(320.0,220.0))+vec2(0.0,floor(crtTime*9.0)))-.5)*(.022+burst*.021);
+      sampledDiffuseColor.rgb*=scan*(1.0-(.052+.018*sin(crtTime*.37))*band+noise+.006*sin(crtTime*1.7+slow)-burst*disturbance*.035);
       diffuseColor*=sampledDiffuseColor;
     #endif`);
 };
-crtMat.customProgramCacheKey=()=> 'osm-crt-v13';
+crtMat.customProgramCacheKey=()=> 'osm-crt-v14';
 const monitor=obj(crtGeo,crtMat,desk,monX,monY+screen.glassY,monZ+screen.glassZ,false);monitor.rotation.y=screen.angle;
 loadAsset(ASSETS.monitorImage,t=>{
   const image=t.image,aspect=screen.w/screen.h;
@@ -447,7 +456,7 @@ for(const x of [-.48,.48])for(const z of [-.48,.48]){
   box(rack,x,S.base/2,z,.036,S.base,.036,M.steel);box(rack,x,.016,z,.096,.028,.096,M.iron)
 }
 box(rack,0,S.base-.028,0,1.00,.055,1.00,M.iron);
-const seedScreen=visual.server(rack,S,window.OSMSound?.seed);
+visual.server(rack,S);
 const places=C.places.map((spec,index)=>{
   const yaw=Math.atan2(S.x-spec.x,S.z-spec.z),g=node(spec.x,0,spec.z,yaw);
   const lying=spec.pose==='lying',len=lying?F.lyingLength:F.sittingLength,mid=len/2-F.headMargin,
@@ -483,7 +492,7 @@ function spot(from,to,color,intensity,angle,dist,shadow){
 }
 const entryFlood=spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,.90,5.8,true);
 entryLights.push({light:entryFlood,level:entryFlood.intensity});
-const hallControl={angleDeg:94,power:164,color:'#f6bf0f'};
+const hallControl={angleDeg:94,power:164,color:'#f6bf0f',balance:60};
 const deskLampControl={power:L.deskLampPercent};
 const deskLampEntry=entryLights.find(item=>item.light===visual.deskLamp.light);
 function applyDeskLamp(){
@@ -492,36 +501,39 @@ function applyDeskLamp(){
   visual.deskLamp.setBulb(factor);
 }
 applyDeskLamp();
-const parRig=node(S.x,R.height-.16,S.z);
+// Два PAR на потолке, направленные на противоположные лицевые панели шкафа.
 const yokeMat=material('#121413',.18,.84),parMat=material('#0b0c0c',.10,.72),lensMat=material('#e8ebdf',0,.18,{emissive:0xf6f3dd,emissiveIntensity:.10*L.hallLevel});
-obj(new T.BoxGeometry(.02,.20,.02),yokeMat,parRig,-.14,0,0);
-obj(new T.BoxGeometry(.02,.20,.02),yokeMat,parRig,.14,0,0);
-const yokeBar=obj(new T.CylinderGeometry(.014,.014,.30,18),yokeMat,parRig,0,.10,0);yokeBar.rotation.z=Math.PI/2;
-const parBody=node(0,-.08,0,0,parRig);
-obj(new T.CylinderGeometry(.15,.18,.28,28,1,true),parMat,parBody,0,0,0);
-obj(new T.CylinderGeometry(.08,.08,.028,28),parMat,parBody,0,.125,0);
-obj(new T.CylinderGeometry(.168,.168,.016,28),parMat,parBody,0,-.14,0);
-obj(new T.CylinderGeometry(.132,.150,.018,28),lensMat,parBody,0,-.146,0,false);
-parRig.updateWorldMatrix(true,true);
-const parSource=parBody.localToWorld(vec(0,-.16,0));
-const hallSpot=spot(parSource.toArray(),[S.x,.05,S.z],L.hallColor,L.hall*L.hallLevel,.77,13,true);
-hallSpot.penumbra=.38;hallSpot.decay=2;hallSpot.shadow.radius=2.7;hallSpot.shadow.focus=1;
-// Рассеянная составляющая PAR — без точечных источников у пола и спекулярных бликов.
-// HemisphereLight даёт только диффузную аппроксимацию отражённого света, не GI.
-const directScale=2.4, bounceScale=.011;
+function makePAR(side){
+  const rig=node(S.x+side*.40,R.height-.16,S.z+side*1.28);
+  obj(new T.BoxGeometry(.02,.20,.02),yokeMat,rig,-.14,0,0);
+  obj(new T.BoxGeometry(.02,.20,.02),yokeMat,rig,.14,0,0);
+  obj(new T.CylinderGeometry(.014,.014,.30,18),yokeMat,rig,0,.10,0).rotation.z=Math.PI/2;
+  const body=node(0,-.08,0,0,rig),target=vec(S.x,S.base+.48*S.h,S.z+side*(S.d/2+.03));
+  body.quaternion.setFromUnitVectors(vec(0,-1,0),target.clone().sub(vec(rig.position.x,rig.position.y-.08,rig.position.z)).normalize());
+  obj(new T.CylinderGeometry(.15,.18,.28,28,1,true),parMat,body,0,0,0);
+  obj(new T.CylinderGeometry(.08,.08,.028,28),parMat,body,0,.125,0);
+  obj(new T.CylinderGeometry(.168,.168,.016,28),parMat,body,0,-.14,0);
+  obj(new T.CylinderGeometry(.132,.150,.018,28),lensMat,body,0,-.146,0,false);
+  rig.updateWorldMatrix(true,true);
+  const source=body.localToWorld(vec(0,-.175,0));
+  const light=spot(source.toArray(),target.toArray(),L.hallColor,0,.77,9,true);
+  light.penumbra=.68;light.shadow.radius=3;light.shadow.focus=1;
+  return light;
+}
+const hallSpots=[makePAR(1),makePAR(-1)];
+// Рассеянная составляющая без дополнительных точечных источников и бликов у пола.
+const directScale=4.0,bounceScale=.012;
 const hallBounce=new T.HemisphereLight(0xffffff,0xffffff,0);scene.add(hallBounce);
-const hallLights=[{light:hallSpot,get level(){return hallControl.power*L.hallLevel*directScale}}];
+const hallLights=hallSpots.map((light,i)=>({light,get level(){return hallControl.power*L.hallLevel*directScale*(i===0?hallControl.balance/100:1-hallControl.balance/100)}}));
 function updateBounce(roomMix){
-  const power=hallLights[0].level*(1-roomMix);
-  hallBounce.color.copy(hallSpot.color).lerp(new T.Color('#c6c5bd'),.25);
-  hallBounce.groundColor.copy(hallSpot.color).multiplyScalar(.52);
+  const power=hallLights.reduce((sum,item)=>sum+item.level,0)*(1-roomMix);
+  hallBounce.color.copy(hallSpots[0].color).lerp(new T.Color('#c6c5bd'),.48);
+  hallBounce.groundColor.copy(hallSpots[0].color).lerp(new T.Color('#b9b6aa'),.65).multiplyScalar(.75);
   hallBounce.intensity=power*bounceScale;
 }
 function applyHallSpot(){
-  hallSpot.color.set(hallControl.color);
+  for(const light of hallSpots){light.color.set(hallControl.color);light.angle=T.MathUtils.degToRad(hallControl.angleDeg)*.5;light.shadow.focus=1;}
   lensMat.emissive.set(hallControl.color);
-  hallSpot.angle=T.MathUtils.degToRad(hallControl.angleDeg)*.5;
-  hallSpot.shadow.focus=1;
   lensMat.emissiveIntensity=.12*hallControl.power/100;
 }
 applyHallSpot();
@@ -686,7 +698,7 @@ function underWall(){
 function localPlace(p,x,z){return localAt({x:p.x,z:p.z,angle:p.yaw},x,z)}
 function takePlace(p){
   const lying=p.pose==='lying',y=lying?V.lieEye:V.sitEye,yaw=forwardYaw(p,S);
-  const rest=eyeAt(p,y,yaw,lying?1.50:1.43);
+  const rest=p.central?aim(eyeAt(p,y,yaw,0),{x:S.x,y:S.base+S.h*.48,z:S.z+S.d/2}):eyeAt(p,y,yaw,lying?1.50:1.43);
   // Сначала опустить голову сбоку, затем переместить её под динамик.
   const options=[localPlace(p,-.54,0),localPlace(p,.54,0),localPlace(p,0,-.41),localPlace(p,0,.39)]
     .filter(a=>clearSegment(a,{...a,y},'hall')&&clearSegment({...a,y},rest,'hall'));
@@ -790,23 +802,6 @@ function look(dx,dy,factor){
 function facing(p){return distance(player,p)<.04?1:Math.cos(angleDiff(player.yaw,forwardYaw(player,p)))}
 const ray=new T.Raycaster(),screenCenter=new T.Vector2(0,0);
 function action(label,fn){return {label,fn}}
-function nearSeedScreen(){
-  if(!seedScreen||!window.OSMSound?.seed)return false;
-  const local=rack.worldToLocal(vec(player.x,player.y,player.z));
-  const target=seedScreen.getWorldPosition(vec(0,0,0));
-  return Math.abs(local.x)<.44&&local.z>.60&&local.z<1.12&&facing(target)>.55;
-}
-function copySeed(){
-  const seed=window.OSMSound?.seed;if(!seed)return;
-  const fallback=()=>{
-    const input=document.createElement('textarea');input.value=seed;input.style.cssText='position:fixed;left:-9999px;top:0';
-    document.body.appendChild(input);input.select();let ok=false;
-    try{ok=document.execCommand('copy')}catch{}finally{input.remove()}
-    flash(ok?'Seed скопирован: '+seed:'Seed: '+seed,3500);
-  };
-  if(navigator.clipboard?.writeText)navigator.clipboard.writeText(seed).then(()=>flash('Seed скопирован: '+seed,2400),fallback);
-  else fallback();
-}
 function chooseAction(){
   if(motion||modal||(!active&&![s.SIT,s.LIE].includes(player.state)))return null;
   switch(player.state){
@@ -873,6 +868,8 @@ function syncTechPanel(){
   color.value=hallControl.color;
   el('beamValue').textContent=Math.round(hallControl.angleDeg)+'°';
   el('powerValue').textContent=Math.round(hallControl.power)+'%';
+  el('beamBalance').value=String(hallControl.balance);
+  el('beamBalanceValue').textContent=hallControl.balance+' / '+(100-hallControl.balance)+'%';
   el('deskLampPower').value=String(deskLampControl.power);
   el('deskLampValue').textContent=deskLampControl.power+'%';
   const seedField=el('seedInput'); if(seedField){seedField.value=window.OSMSound?.seed||'';seedField.placeholder='8HEX';}
@@ -907,7 +904,7 @@ function closeTechPanel(){
   if(modal!=='tech')return;el('techPanel').hidden=true;modal='';el('ui').inert=false;pause();el('pause').focus({preventScroll:true})
 }
 function setHallControlFromUI(){
-  hallControl.angleDeg=Number(el('beamAngle').value)||82; hallControl.power=Number(el('beamPower').value)||0; hallControl.color=el('beamColor').value||'#fffcf2';
+  hallControl.angleDeg=Number(el('beamAngle').value)||82; hallControl.power=Number(el('beamPower').value)||0; hallControl.color=el('beamColor').value||'#fffcf2'; hallControl.balance=Number(el('beamBalance').value); el('beamBalanceValue').textContent=hallControl.balance+' / '+(100-hallControl.balance)+'%';
   el('beamValue').textContent=Math.round(hallControl.angleDeg)+'°'; el('powerValue').textContent=Math.round(hallControl.power)+'%'; applyHallSpot(); previousRoomMix=-1; dirty=true; renderer.shadowMap.needsUpdate=true;
 }
 
@@ -986,7 +983,7 @@ function closeSite(){
 }
 el('site').addEventListener('click',e=>{if(e.target===el('site'))closeSite()});
 el('techPanel').addEventListener('click',e=>{if(e.target===el('techPanel'))closeTechPanel()});
-['beamAngle','beamPower','beamColor'].forEach(id=>el(id).addEventListener('input',setHallControlFromUI));
+['beamAngle','beamPower','beamColor','beamBalance'].forEach(id=>el(id).addEventListener('input',setHallControlFromUI));
 el('deskLampPower').addEventListener('input',e=>{deskLampControl.power=Number(e.target.value);el('deskLampValue').textContent=deskLampControl.power+'%';applyDeskLamp();previousRoomMix=-1;dirty=true;});
 el('fmVolume').addEventListener('input',e=>{window.OSMSound?.setFMVolume(Number(e.target.value)/100);syncFMPanel()});
 el('fmFilter').addEventListener('input',e=>{window.OSMSound?.setFMFilter(Number(e.target.value)/100);syncFMPanel()});
@@ -1008,7 +1005,7 @@ el('seedInput').addEventListener('keydown',e=>{
   const input=e.currentTarget,raw=input.value.trim().toUpperCase();
   if(!/^[0-9A-F]{1,8}$/.test(raw)){input.setCustomValidity('Введи от 1 до 8 HEX-символов');input.reportValidity();return;}
   input.setCustomValidity('');
-  window.OSMSound.restart(raw).then(seed=>{input.value=seed;visual.updateSeed?.(seed);syncFMPanel(true);dirty=true;}).catch(err=>{console.error(err);input.setCustomValidity('Не удалось перезапустить звук');input.reportValidity();});
+  window.OSMSound.restart(raw).then(seed=>{input.value=seed;syncFMPanel(true);dirty=true;}).catch(err=>{console.error(err);input.setCustomValidity('Не удалось перезапустить звук');input.reportValidity();});
 });
 // ────────────────── BLOCK 03 — AUDIO ──────────────────
 // Подключение: window.OSM.audio.connect({activate(),setState(name,detail){…}}).
@@ -1065,8 +1062,8 @@ function updateLighting(dt){
     for(const {light,level} of entryLights)light.intensity=level*roomMix;
     for(const {light,level} of hallLights)light.intensity=level*(1-roomMix);
     updateBounce(roomMix);
-    // 5% прежнего фонового света в зале; адаптация за столом сохраняется.
-    ambient.intensity=L.hemisphere*lerp(L.hallLevel*lerp(.05,1,roomMix),1,lightMix);
+    // Умеренная адаптация зрения: фон за монитором остаётся читаемым.
+    ambient.intensity=lerp(.009,lerp(L.hemisphere,L.deskAmbient,deskMix),roomMix);
     ambient.color.set(L.sky);
     renderer.toneMappingExposure=lerp(1.08*L.hallExposure,1.08,roomMix);
     previousRoomMix=roomMix;previousLightMix=lightMix;
@@ -1081,7 +1078,7 @@ function changeQuality(tier,time){
   if(tier===qualityTier)return;qualityTier=tier;qualityCooldown=time+8000;qualityFrames=[];
   renderer.setPixelRatio(Math.min(devicePixelRatio||1,L.pixelRatio,L.quality.dpr[tier]));resize();
   const size=L.quality.shadow[tier];
-  for(const light of [entryFlood,hallSpot])if(light.shadow.mapSize.x!==size){
+  for(const light of [entryFlood,...hallSpots])if(light.shadow.mapSize.x!==size){
     light.shadow.map?.dispose();light.shadow.map=null;light.shadow.mapSize.set(size,size);light.shadow.needsUpdate=true;
   }
   renderer.shadowMap.needsUpdate=true;dirty=true;
