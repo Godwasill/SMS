@@ -92,8 +92,8 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=10.1"></script>
-<script src="./sound.js?v=10.1"></script>
+<script src="./visual.js?v=11"></script>
+<script src="./sound.js?v=11"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -138,7 +138,7 @@ const ASSETS = {
   monitorImage:'assets/monitor.webp', // вписать изображение целиком в стекло экрана
   screen:{x:-.095,y:.306,z:-.095,glassY:.016,glassZ:.131,w:.445,h:.306,angle:0}, // локально от центра столешницы
   posters:[
-    {id:'corridorMain',url:'assets/posters/corridorMain.webp',x:.37,y:1.79,z:2.479,w:1.07,h:1.40,angle:0,rotation:0,opacity:1,style:0}, // коридор, большой плакат
+    {id:'corridorMain',url:'',x:.37,y:1.79,z:2.479,w:1.07,h:1.40,angle:0,rotation:0,opacity:1,style:0}, // коридор, большой плакат
     {id:'corridorLeft',url:'',x:-.63,y:1.55,z:2.480,w:.68,h:.90,angle:0,rotation:0,opacity:1,style:1}, // малый плакат в коридоре
     {id:'entryRight',url:'',x:3.991,y:1.78,z:4.48,w:.65,h:.88,angle:-Math.PI/2,rotation:0,opacity:1,style:2}, // справа над рабочим местом
     {id:'aboveBin',url:'',x:-3.991,y:1.64,z:4.87,w:.81,h:1.10,angle:Math.PI/2,rotation:0,opacity:1,style:1}, // над ним прожектор
@@ -162,6 +162,9 @@ const ASSETS = {
   three:'https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js',
   site:'https://sacred-machine-society.org/'
 };
+// Автоподключение по ID; явные URL имеют приоритет. При отсутствии файла остаётся заглушка.
+for(const a of ASSETS.posters) if(!a.url) a.url='assets/posters/'+a.id+'.webp';
+for(const a of ASSETS.graffiti) if(!a.url) a.url='assets/graffity/'+a.id+'.png';
 const el=id=>document.getElementById(id);
 async function start(){
 const T = await import(ASSETS.three);
@@ -209,7 +212,7 @@ function surface(color,kind,repeatX,repeatY){
 const M={
   concrete:surface(P.concrete,'plaster',4,2),plaster:surface(P.plaster,'plaster',4,2),
   floor:surface(P.floor,'slab',R.width/.84,(end-hallWall)/.84),carpet:surface(P.carpet,'carpet',11,12),
-  white:material(P.hall,0,.92,{emissive:0xbabcb9,emissiveIntensity:.62*L.hallLevel}),ceiling:material(P.ceiling),iron:material(P.iron,.46,.54),
+  white:material(P.hall,0,.92),ceiling:material(P.ceiling),iron:material(P.iron,.46,.54),
   wire:material(P.wire,.50,.46),black:material('#222620'), rubber:material('#2b2d29'),
   steel:material('#a0a69d',.52,.47),bin:material(P.bin,.26),lid:material(P.lid,.18),
   wood:material(P.wood),rack:material(P.rack,.35,.58),mat:surface(P.mat,'carpet',3,8),
@@ -446,8 +449,25 @@ obj(new T.CylinderGeometry(.132,.150,.018,28),lensMat,parBody,0,-.146,0,false);
 parRig.updateWorldMatrix(true,true);
 const parSource=parBody.localToWorld(vec(0,-.16,0));
 const hallSpot=spot(parSource.toArray(),[S.x,.05,S.z],L.hallColor,L.hall*L.hallLevel,.77,13,true);
-hallSpot.penumbra=.46;hallSpot.decay=1.5;hallSpot.shadow.radius=6;hallSpot.shadow.focus=.58;
-const hallLights=[{light:hallSpot,get level(){return hallControl.power*L.hallLevel}}];
+hallSpot.penumbra=.38;hallSpot.decay=2;hallSpot.shadow.radius=4;hallSpot.shadow.focus=1;
+// PAR — единственный видимый источник. Четыре слабых виртуальных источника
+// моделируют рассеяние от освещённого ковролина. Без тяжёлого GI и карт теней.
+const directScale=2.4, bounceScale=.17;
+const bounceLights=Array.from({length:4},(_,i)=>{
+  const light=new T.PointLight(0xffffff,0,5,2);scene.add(light);
+  return {light,azimuth:Math.PI/4+i*Math.PI/2};
+});
+const hallLights=[{light:hallSpot,get level(){return hallControl.power*L.hallLevel*directScale}}];
+function updateBounce(roomMix){
+  const radius=Math.min(3.0,Math.max(.62,(parSource.y-.08)*Math.tan(hallSpot.angle)*.78));
+  const power=hallLights[0].level*(1-roomMix);
+  for(const {light,azimuth} of bounceLights){
+    light.position.set(clamp(S.x+radius*Math.cos(azimuth),-half+.35,half-.35),.15,
+      clamp(S.z+radius*Math.sin(azimuth),-end+.35,hallWall-.35));
+    light.color.copy(hallSpot.color).multiply(new T.Color('#bcbcb6'));
+    light.intensity=power*bounceScale;
+  }
+}
 function applyHallSpot(){
   hallSpot.color.set(hallControl.color);
   lensMat.emissive.set(hallControl.color);
@@ -948,8 +968,10 @@ function updateLighting(dt){
     // Локальные лампы не освещают соседнюю комнату, в том числе через щели карты теней.
     for(const {light,level} of entryLights)light.intensity=level*roomMix;
     for(const {light,level} of hallLights)light.intensity=level*(1-roomMix);
-    ambient.intensity=L.hemisphere*lerp(L.hallLevel*(.6+.4*hallControl.power/118),1,lightMix);
-    ambient.color.set(L.sky).lerp(hallSpot.color,(1-roomMix)*.18);
+    updateBounce(roomMix);
+    // 5% прежнего фонового света в зале; адаптация за столом сохраняется.
+    ambient.intensity=L.hemisphere*lerp(L.hallLevel*lerp(.05,1,roomMix),1,lightMix);
+    ambient.color.set(L.sky);
     renderer.toneMappingExposure=1.08*lerp(L.hallExposure,1,lightMix);
     previousRoomMix=roomMix;previousLightMix=lightMix;
   }
@@ -975,6 +997,7 @@ function draw(time){
     const sample=window.OSMSound?.coneSample(time/1000)??0;
     for(const p of places)visual.setConeAmplitude(p.index,sample);
     visual.setConeAmplitude(-1,sample);
+    visual.updateSpeakerLEDs(window.OSMSound?.speakerPulse()??0);
   }
   const lightingChanged=updateLighting(dt);
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);

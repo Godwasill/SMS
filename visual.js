@@ -3,6 +3,14 @@
 window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTexture,material,node,obj,box,bar,cyl,contact,loadAsset,geometry,prints,frontWall,hallWall,aisleZ,invalidate}){
   const R=C.room,F=C.fittings,half=R.width/2,TAU=2*Math.PI,excluded=new Set(),cones=[],lamps=[];
   let subCone=null;
+  // Общий материал десяти индикаторов: один draw-state, без десяти дополнительных ламп.
+  const speakerLED=material('#2c0605',0,.36,{emissive:0xff1608,emissiveIntensity:0});
+  let lastPulse=-1;
+  function updateSpeakerLEDs(value){
+    const pulse=Math.round(T.MathUtils.clamp(Number.isFinite(value)?value:0,0,1)*40)/40;
+    if(pulse===lastPulse)return;
+    lastPulse=pulse;speakerLED.emissiveIntensity=.035+2.8*pulse;invalidate();
+  }
   let seed=C.randomSeed+202;
   function rnd(){seed=(Math.imul(1664525,seed)+1013904223)>>>0;return seed/4294967296}
   const range=(a,b)=>a+(b-a)*rnd(),pick=a=>a[Math.floor(rnd()*a.length)];
@@ -710,6 +718,9 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       bar(parent,[x,height+.006*k,z],[x*.67,R.height-.023,z*.67],.0025,M.steel);
       cyl(parent,x*.67,R.height-.016,z*.67,.015,.031,M.iron);cyl(parent,x,height+.011*k,z,.006,.017,bolt)
     }
+    // Красный 4-мм индикатор на неподвижном ободе, обращён вниз к слушателю.
+    const led=obj(geometry('speaker-led',()=>new T.SphereGeometry(.0024,12,8)),speakerLED,assembly,.137,-.006,0,false);
+    led.name='Индикатор аудиосигнала '+(i+1);
     box(assembly,.061,.079,0,.023,.020,.036,black);
     tube(parent,[[.068*k,height+.075*k,.009],[.16*k,height+.145,.022],[.14*k,height+.28,.051],[.093*k,R.height-.049,.048]],.0031,M.rubber,64)
   }
@@ -822,5 +833,5 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
     }
     return changed
   }
-  return {workstation,subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,updateSeed,setConeAmplitude,indicators,excluded}
+  return {workstation,subwoofer,blocksVisitor,poster,tag,divider,fence,container,debris,driver,server,updateSeed,setConeAmplitude,updateSpeakerLEDs,indicators,excluded}
 };

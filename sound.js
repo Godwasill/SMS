@@ -296,7 +296,7 @@
     else foreground(ctx,graph.families[e.type==='fmNote'?1:2].input,e,t,end);
   }
   let ctx=null,graph=null,origin=0,cursor=0,cycle=0,cyclePlan=timeline(plan),timer=null,started=false,state='silence',slider=null,api=null,volume=C.defaultVolume;
-  let target=[150,0],motion=null,analysisBuffer=null,coneEnvelope=0;
+  let target=[150,0],motion=null,analysisBuffer=null,coneEnvelope=0,ledEnvelope=0,ledBaseline=0,ledPulse=0,lastLedTime=null,lastLedTrigger=-Infinity;
   const clock=()=>ctx?.currentTime??0;
   function pump(){
     if(!started||!ctx||ctx.state!=='running')return;
@@ -336,7 +336,7 @@
     const wasStarted=started;
     if(timer!==null)clearInterval(timer);timer=null;started=false;
     const old=graph;seedInt=parseInt(value,16)>>>0;seed=seedInt.toString(16).toUpperCase().padStart(8,'0');
-    plan=planFor(seedInt,0);cyclePlan=timeline(plan);cycle=0;cursor=0;coneEnvelope=0;
+    plan=planFor(seedInt,0);cyclePlan=timeline(plan);cycle=0;cursor=0;coneEnvelope=0;ledEnvelope=ledBaseline=ledPulse=0;lastLedTime=null;lastLedTrigger=-Infinity;
     if(old){const t=clock();old.outputGate.gain.setTargetAtTime(0,t,.035);setTimeout(()=>old.dispose(),350);}
     if(ctx){graph=makeGraph(ctx);graph.master.gain.value=C.master*volume/C.defaultVolume;analysisBuffer=new Float32Array(graph.analyzer.fftSize);apply(target);}
     await activate();if(wasStarted)begin();return seed;
@@ -351,10 +351,19 @@
     apply([Math.exp(mix(Math.log(from[0]),Math.log(to[0]),p)),mix(from[1],to[1],p)],C.motionSmoothing);
   }
   function coneSample(time){
-    if(!graph||!started||ctx.state!=='running')return 0;
+    if(!graph||!started||ctx.state!=='running'){ledEnvelope=ledBaseline=ledPulse=0;lastLedTime=null;lastLedTrigger=-Infinity;return 0;}
     graph.analyzer.getFloatTimeDomainData(analysisBuffer);let sum=0;
     for(let i=0;i<analysisBuffer.length;i++)sum+=analysisBuffer[i]*analysisBuffer[i];
     const a=clamp(Math.sqrt(sum/analysisBuffer.length)*15,0,1);coneEnvelope=mix(coneEnvelope,a,.20);
+    // Реакция на огибающую басового сигнала, а не на произвольный визуальный таймер.
+    const dt=lastLedTime===null?1/60:clamp(time-lastLedTime,0,.1);lastLedTime=time;
+    ledEnvelope=mix(ledEnvelope,a,1-Math.exp(-dt/(a>ledEnvelope?.045:.18)));
+    ledBaseline=mix(ledBaseline,ledEnvelope,1-Math.exp(-dt/1.2));
+    ledPulse*=Math.exp(-dt/.23);
+    const accent=ledEnvelope-ledBaseline;
+    if(ledEnvelope>.045&&accent>.028&&time-lastLedTrigger>.42){
+      ledPulse=Math.max(ledPulse,clamp(accent*5,.18,1));lastLedTrigger=time;
+    }
     return coneEnvelope*Math.sin(time*TAU*5.3);
   }
   function connect(osm){
@@ -374,7 +383,7 @@
     for(let ch=0;ch<2;ch++){const a=b.getChannelData(ch);for(const v of a){if(!Number.isFinite(v)){invalid++;continue}peak=Math.max(peak,Math.abs(v));squares+=v*v}}
     return {seconds:d,peak,rms:Math.sqrt(squares/(b.length*2)),invalid};
   }
-  window.OSMSound=Object.freeze({get seed(){return seed},restart,connect,config:C,coneSample,plan:(i=0)=>planFor(cycleSeed(i),i),renderTest});
+  window.OSMSound=Object.freeze({get seed(){return seed},restart,connect,config:C,coneSample,speakerPulse:()=>ledPulse,plan:(i=0)=>planFor(cycleSeed(i),i),renderTest});
   window.addEventListener('pointerdown',()=>{if(ctx&&ctx.state!=='running')activate().catch(()=>{})},true);
   window.addEventListener('keydown',()=>{if(ctx&&ctx.state!=='running')activate().catch(()=>{})},true);
 })();
