@@ -139,8 +139,35 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
   flatSurface(M.hallCeiling,R.width,R.length/2+frontWall,13,'hallCeiling',ASSETS.textures.hallCeiling,.00025);
   // Сохраняем последовательность геометрии и мусора v11: прежний floor расходовал 821530 значений.
   for(let i=0;i<821530;i++)rnd();
-  // Каждая стена имеет собственную развёртку от пола до потолка.
-  // Белый зал не затрагивается. Стена с лазом использует UV из divider().
+  // Гладкая матовая краска в зале: почти белый цвет, очень слабое зерно.
+  // Один бесшовный тайл на 0.48 м, отдельный seed, без расхода общего RNG.
+  const hallPaintTile=.48;
+  const hallPaint=canvasTexture(256,256,(g,w,h)=>{
+    let n=(C.randomSeed^0x91bc2af3)>>>0;
+    const noise=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
+    const im=g.createImageData(w,h);
+    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+      const i=(y*w+x)*4;
+      const value=Math.round(252+(noise()-.5)*5+Math.sin(x/w*TAU*3)*Math.sin(y/h*TAU*4)*.45);
+      im.data[i]=im.data[i+1]=im.data[i+2]=value;im.data[i+3]=255;
+    }
+    g.putImageData(im,0,0);
+  });
+  hallPaint.wrapS=hallPaint.wrapT=T.RepeatWrapping;
+  M.white.map=hallPaint;M.white.bumpMap=hallPaint;M.white.bumpScale=.00022;M.white.roughness=.97;M.white.needsUpdate=true;
+  scene.traverse(m=>{
+    if(m.material!==M.white)return;
+    m.updateWorldMatrix(true,false);
+    const geo=m.geometry.clone(),pos=geo.attributes.position,uv=geo.attributes.uv,v=new T.Vector3();
+    const side=m.scale.x<m.scale.z;
+    for(let i=0;i<pos.count;i++){
+      v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);
+      uv.setXY(i,(side?v.z:v.x)/hallPaintTile,v.y/hallPaintTile);
+    }
+    m.geometry=geo;
+  });
+  // Каждая входная стена имеет собственную развёртку от пола до потолка.
+  // Стена с лазом использует UV из divider().
   const wallFaces=[{mat:M.concrete,width:R.width,id:0,key:"divider"}];
   scene.traverse(m=>{
     if(m.material!==M.plaster)return;
@@ -564,7 +591,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       // На боковой грани ось U идёт вдоль её касательной, V — по толщине стены.
       // Одинаковый масштаб в метрах по обеим осям, без вытягивания на весь лаз.
       const nx=n.getX(i),ny=n.getY(i);
-      for(let j=i;j<i+3;j++)uv.setXY(j,id===2?(-ny*pos.getX(j)+nx*pos.getY(j))/.68:(pos.getX(j)+half)/R.width,id===2?pos.getZ(j)/.68:pos.getY(j)/R.height)
+      for(let j=i;j<i+3;j++)uv.setXY(j,id===2?(-ny*pos.getX(j)+nx*pos.getY(j))/.68:id===1?pos.getX(j)/hallPaintTile:(pos.getX(j)+half)/R.width,id===2?pos.getZ(j)/.68:id===1?pos.getY(j)/hallPaintTile:pos.getY(j)/R.height)
     }
     geo.addGroup(start,pos.count-start,prev);obj(geo,[M.concrete,M.white,material('#fff',0,.95,{map:raw,bumpMap:raw,bumpScale:.003})],scene,0,0,hallWall,true)
   }

@@ -16,7 +16,8 @@ button{border:0;cursor:pointer}
 #ui{position:absolute;inset:0;pointer-events:none;color:#fafafa}
 .pill{display:inline-flex;align-items:center;justify-content:center;gap:.65em;min-height:46px;padding:11px 20px;border-radius:999px;background:#292a28;color:white;font-size:15px;line-height:1.1;letter-spacing:-.018em;white-space:nowrap;box-shadow:0 2px 12px #0002}
 button.pill:hover,a.pill:hover{background:#3c3d3a}
-button:focus-visible,a:focus-visible{outline:2px solid #d5eca0;outline-offset:3px}
+button:focus,button:focus-visible{outline:none;box-shadow:none}
+a:focus-visible{outline:2px solid #d5eca0;outline-offset:3px}
 svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;stroke-linecap:round;stroke-linejoin:round}
 #leftControls{position:absolute;left:var(--edge);top:var(--edge);width:max-content}
 #audioControls{position:absolute;left:0;right:0;top:34px;min-width:0;pointer-events:auto}
@@ -49,7 +50,9 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 @keyframes crtDrift{0%{background-position:0 -100%,0 0}31%{background-position:0 -14%,0 11px}74%{background-position:0 95%,0 19px}100%{background-position:0 175%,0 29px}}
 @keyframes crtStrength{0%,100%{opacity:.55}19%{opacity:.82}43%{opacity:.43}68%{opacity:1}72%{opacity:.60}91%{opacity:.72}}
 @media(prefers-reduced-motion:reduce){#frameWrap:after{animation:none;opacity:.4}}
-#frameWrap iframe{width:100%;height:100%;border:0;background:white}
+#frameWrap iframe{width:100%;height:100%;border:0;background:white;filter:url(#crtIframeJitter)}
+.crtFilterDefs{position:absolute;width:0;height:0;pointer-events:none;overflow:hidden}
+@media(prefers-reduced-motion:reduce){#frameWrap iframe{filter:none}}
 #frameMsg{margin:24px;text-align:center;max-width:28em;line-height:1.5;color:#d4d5d1}
 #frameMsg a{margin-top:10px;text-decoration:none}
 #boot{position:absolute;inset:0;display:grid;place-items:center;background:#20221f;color:white;text-align:center;padding:24px;z-index:10}
@@ -80,6 +83,16 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 </head>
 <body>
 <main aria-label="Виртуальная выставка Общества сакральной машины">
+<!-- Слабое горизонтальное смещение отдельных строк iframe, без доступа к его DOM. -->
+<svg class="crtFilterDefs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+  <defs><filter id="crtIframeJitter" x="-2%" y="-3%" width="104%" height="106%" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
+    <feTurbulence type="fractalNoise" baseFrequency="0.002 0.39" numOctaves="1" seed="17" result="lineNoise"/>
+    <feOffset id="crtIframeOffset" in="lineNoise" dx="0" dy="0" result="lineShift"/>
+    <feColorMatrix in="lineShift" type="matrix" values="1 0 0 0 0  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 1" result="lineMap"/>
+    <feComponentTransfer in="lineMap" result="lineContrast"><feFuncR type="linear" slope="4" intercept="-1.5"/></feComponentTransfer>
+    <feDisplacementMap in="SourceGraphic" in2="lineContrast" scale="2" xChannelSelector="R" yChannelSelector="G"/>
+  </filter></defs>
+</svg>
 <canvas id="scene" tabindex="0" aria-label="Пространство выставки. WASD или стрелки — движение, мышь — обзор, E — действие."></canvas>
 <div id="veil"></div>
 <div id="ui" hidden>
@@ -102,6 +115,10 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
       <label>Мощность прожекторов <span class="techValue" id="powerValue"></span><input id="beamPower" type="range" min="0" max="180" step="1"></label>
       <label>Цвет прожекторов<input id="beamColor" type="color" value="#f6bf0f"></label>
       <label>Баланс спотов (передняя / задняя пара) <span class="techValue" id="beamBalanceValue"></span><input id="beamBalance" type="range" min="0" max="100" step="1"></label>
+      <div class="techHint" style="margin:0">Рассеянный свет · только звуковой зал</div>
+      <label>Отражённый свет стен <span class="techValue" id="wallBounceValue"></span><input id="wallBounce" type="range" min="0" max="300" step="1"></label>
+      <label>Отражённый свет пола <span class="techValue" id="floorBounceValue"></span><input id="floorBounce" type="range" min="0" max="300" step="1"></label>
+      <label>Окружающий свет (Ambient) <span class="techValue" id="hallAmbientValue"></span><input id="hallAmbient" type="range" min="0" max="100" step="1"></label>
       <label>Настольная лампа <span class="techValue" id="deskLampValue"></span><input id="deskLampPower" type="range" min="0" max="1000" step="1"></label>
       <label>SEED<input id="seedInput" type="text" maxlength="8" inputmode="latin" spellcheck="false" placeholder="8HEX"></label>
       <label>Громкость FM <span class="techValue" id="fmVolumeValue"></span><input id="fmVolume" type="range" min="0" max="100" step="1"></label>
@@ -117,7 +134,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 <div id="entryGate" hidden><button id="enterExhibition" type="button">Войти <kbd>E</kbd></button></div>
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=15"></script>
+<script src="./visual.js?v=16"></script>
 <script src="./sound.js?v=15"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
@@ -443,24 +460,24 @@ crtMat.onBeforeCompile=shader=>{
     float crtNoise(vec2 p){return fract(sin(dot(p,vec2(12.9898,78.233)))*43758.5453);}`)
     .replace('#include <map_fragment>',`#ifdef USE_MAP
       vec2 uvC=vMapUv;
-      float slow=sin(crtTime*.173)+.43*sin(crtTime*.071+1.8);
-      float epoch=floor(crtTime*.19);
-      float burst=pow(max(0.0,sin(fract(crtTime*.19)*3.14159265)),7.0)*step(.40,crtNoise(vec2(epoch,9.0)));
-      float line=crtNoise(vec2(floor(uvC.y*240.0),floor(crtTime*11.0)))-.5;
-      float drift=sin(crtTime*.91+slow+uvC.y*19.0)*(.0017+.00105*slow);
-      float disturbance=exp(-pow(abs(uvC.y-fract(.31+crtTime*.039))*19.0,2.0));
-      uvC.x=clamp(uvC.x+drift+line*(.0018+burst*.009)*disturbance + burst*.006*sin(uvC.y*92.0)*disturbance,0.0,1.0);
-      uvC.y=clamp(uvC.y+.0012*sin(crtTime*.37+uvC.y*11.0),0.0,1.0);
+      // Только горизонтальная ошибка строк: без синусоидального изгиба и вертикального дрейфа.
+      float row=floor(uvC.y*240.0);
+      float phase=crtTime*7.0;
+      float line0=crtNoise(vec2(row,floor(phase)))-.5;
+      float line1=crtNoise(vec2(row,floor(phase)+1.0))-.5;
+      float line=mix(line0,line1,smoothstep(.15,.85,fract(phase)));
+      float strength=.0015+.00055*crtNoise(vec2(floor(crtTime*.61),3.0));
+      uvC.x=clamp(uvC.x+line*strength,0.0,1.0);
       vec4 sampledDiffuseColor=texture2D(map,uvC);
-      float scan=.969+.031*cos(vMapUv.y*6.2831853*190.0);
+      float scan=.973+.027*cos(vMapUv.y*6.2831853*190.0);
       float bandDist=(fract(vMapUv.y+crtTime*.13+.13*sin(crtTime*.21)+.06*sin(crtTime*.071))-.52)*13.0;
       float band=exp(-bandDist*bandDist);
-      float noise=(crtNoise(floor(uvC*vec2(320.0,220.0))+vec2(0.0,floor(crtTime*9.0)))-.5)*(.043+burst*.037);
-      sampledDiffuseColor.rgb*=scan*(1.0-(.18+.045*sin(crtTime*.37))*band+noise+.016*sin(crtTime*1.7+slow)-burst*disturbance*.075);
+      float noise=(crtNoise(floor(uvC*vec2(320.0,220.0))+vec2(0.0,floor(crtTime*9.0)))-.5)*.024;
+      sampledDiffuseColor.rgb*=scan*(1.0-.065*band+noise);
       diffuseColor*=sampledDiffuseColor;
     #endif`);
 };
-crtMat.customProgramCacheKey=()=> 'osm-crt-v15';
+crtMat.customProgramCacheKey=()=> 'osm-crt-v16';
 const monitor=obj(crtGeo,crtMat,desk,monX,monY+screen.glassY,monZ+screen.glassZ,false);monitor.rotation.y=screen.angle;
 loadAsset(ASSETS.monitorImage,t=>{
   const image=t.image,aspect=screen.w/screen.h;
@@ -516,7 +533,9 @@ function spot(from,to,color,intensity,angle,dist,shadow){
 }
 const entryFlood=spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,.90,5.8,true);
 entryLights.push({light:entryFlood,level:entryFlood.intensity});
-const hallControl={angleDeg:94,power:164,color:'#f6bf0f',balance:60};
+// Предустановки пульта T. Проценты отражённого света — множители базовых уровней.
+// Ambient: 100% = 0.15, 6% = прежние 0.009. Входная зона не зависит от этих настроек.
+const hallControl={angleDeg:94,power:164,color:'#f6bf0f',balance:60,wallBounce:100,floorBounce:100,ambient:6};
 const deskLampControl={power:L.deskLampPercent};
 const deskLampEntry=entryLights.find(item=>item.light===visual.deskLamp.light);
 function applyDeskLamp(){
@@ -545,15 +564,21 @@ function makeSpot(xside,zside){
 }
 rack.updateWorldMatrix(true,true);
 const hallSpots=[makeSpot(-1,1),makeSpot(1,1),makeSpot(-1,-1),makeSpot(1,-1)];
-// Рассеянная составляющая без дополнительных точечных источников и бликов у пола.
-const directScale=4.0,bounceScale=.012;
-const hallBounce=new T.HemisphereLight(0xffffff,0xffffff,0);scene.add(hallBounce);
+// Дешёвая аппроксимация непрямого освещения, не GI. Стены дают мягкий
+// рассеянный свет со всех сторон, пол — преимущественно снизу вверх.
+// Без новых карт теней, точечных источников или локальных световых пятен.
+const directScale=4.0,wallBounceScale=.008,floorBounceScale=.004;
+const hallWallBounce=new T.AmbientLight(0xffffff,0);scene.add(hallWallBounce);
+const hallFloorBounce=new T.HemisphereLight(0xffffff,0x000000,0);
+hallFloorBounce.position.set(0,-1,0);scene.add(hallFloorBounce);
 const hallLights=hallSpots.map((light,i)=>({light,get level(){return hallControl.power*L.hallLevel*directScale*(i<2?hallControl.balance/200:(100-hallControl.balance)/200)}}));
+const wallReflectance=new T.Color('#c6c5bd'),floorReflectance=new T.Color('#9b9b95');
 function updateBounce(roomMix){
   const power=hallLights.reduce((sum,item)=>sum+item.level,0)*(1-roomMix);
-  hallBounce.color.copy(hallSpots[0].color).lerp(new T.Color('#c6c5bd'),.48);
-  hallBounce.groundColor.copy(hallSpots[0].color).lerp(new T.Color('#b9b6aa'),.65).multiplyScalar(.75);
-  hallBounce.intensity=power*bounceScale;
+  hallWallBounce.color.copy(hallSpots[0].color).lerp(wallReflectance,.48);
+  hallFloorBounce.color.copy(hallSpots[0].color).lerp(floorReflectance,.65);
+  hallWallBounce.intensity=power*wallBounceScale*hallControl.wallBounce/100;
+  hallFloorBounce.intensity=power*floorBounceScale*hallControl.floorBounce/100;
 }
 function applyHallSpot(){
   for(const light of hallSpots){light.color.set(hallControl.color);light.angle=T.MathUtils.degToRad(hallControl.angleDeg)*.5;light.shadow.focus=1;}
@@ -895,10 +920,16 @@ function syncTechPanel(){
   el('powerValue').textContent=Math.round(hallControl.power)+'%';
   el('beamBalance').value=String(hallControl.balance);
   el('beamBalanceValue').textContent=hallControl.balance+' / '+(100-hallControl.balance)+'%';
+  syncHallBounceUI();
   el('deskLampPower').value=String(deskLampControl.power);
   el('deskLampValue').textContent=deskLampControl.power+'%';
   const seedField=el('seedInput'); if(seedField){seedField.value=window.OSMSound?.seed||'';seedField.placeholder='8HEX';}
   syncFMPanel(true);
+}
+function syncHallBounceUI(){
+  for(const [id,key] of [['wallBounce','wallBounce'],['floorBounce','floorBounce'],['hallAmbient','ambient']]){
+    el(id).value=String(hallControl[key]);el(id+'Value').textContent=hallControl[key]+'%';
+  }
 }
 let fmPanelNext=0;
 function syncFMPanel(force=false){
@@ -1011,6 +1042,9 @@ function closeSite(){
 el('site').addEventListener('click',e=>{if(e.target===el('site'))closeSite()});
 el('techPanel').addEventListener('click',e=>{if(e.target===el('techPanel'))closeTechPanel()});
 ['beamAngle','beamPower','beamColor','beamBalance'].forEach(id=>el(id).addEventListener('input',setHallControlFromUI));
+for(const [id,key] of [['wallBounce','wallBounce'],['floorBounce','floorBounce'],['hallAmbient','ambient']]){
+  el(id).addEventListener('input',e=>{hallControl[key]=Number(e.target.value);syncHallBounceUI();previousRoomMix=-1;dirty=true;});
+}
 el('deskLampPower').addEventListener('input',e=>{deskLampControl.power=Number(e.target.value);el('deskLampValue').textContent=deskLampControl.power+'%';applyDeskLamp();previousRoomMix=-1;dirty=true;});
 el('fmVolume').addEventListener('input',e=>{window.OSMSound?.setFMVolume(Number(e.target.value)/100);syncFMPanel()});
 el('fmFilter').addEventListener('input',e=>{window.OSMSound?.setFMFilter(Number(e.target.value)/100);syncFMPanel()});
@@ -1119,7 +1153,7 @@ function updateLighting(dt){
     for(const {light,level} of hallLights)light.intensity=level*(1-roomMix);
     updateBounce(roomMix);
     // Умеренная адаптация зрения: фон за монитором остаётся читаемым.
-    ambient.intensity=lerp(.009,lerp(L.hemisphere,L.deskAmbient,deskMix),roomMix);
+    ambient.intensity=lerp(.15*hallControl.ambient/100,lerp(L.hemisphere,L.deskAmbient,deskMix),roomMix);
     ambient.color.set(L.sky);
     renderer.toneMappingExposure=lerp(1.08*L.hallExposure,1.08,roomMix);
     previousRoomMix=roomMix;previousLightMix=lightMix;
@@ -1128,7 +1162,14 @@ function updateLighting(dt){
 }
 // Адаптация по интервалам последовательных реально отрисованных кадров.
 // Не учитываем паузы, скрытую вкладку и 24-Гц обновление CRT в неподвижном кадре.
-let qualityFrames=[],lastQualityFrame=0,qualityCooldown=0,crtLast=-Infinity;
+let qualityFrames=[],lastQualityFrame=0,qualityCooldown=0,crtLast=-Infinity,iframeJitterLast=-Infinity;
+// Искажение iframe — только внешний SVG-фильтр, без вмешательства в сайт.
+// Редкое изменение фазы линий, без постоянной деформации всего изображения.
+function updateIframeJitter(time){
+  if(modal!=='site'||document.hidden||reduced.matches||time-iframeJitterLast<180)return;
+  iframeJitterLast=time;
+  el('crtIframeOffset').setAttribute('dy',String(Math.round(3*Math.sin(time*.0021)+2*Math.sin(time*.0073))));
+}
 const crtDir=new T.Vector3(),crtTo=new T.Vector3();
 function changeQuality(tier,time){
   if(tier===qualityTier)return;qualityTier=tier;qualityCooldown=time+8000;qualityFrames=[];
@@ -1175,6 +1216,7 @@ function draw(time){
   const lightingChanged=updateLighting(dt);
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
   if(modal==='tech'&&time>=fmPanelNext){fmPanelNext=time+200;syncFMPanel()}
+  updateIframeJitter(time);
   let crtChanged=false;
   if(!document.hidden&&modal!=='site'&&!reduced.matches&&player.z>R.fenceZ-.1&&time-crtLast>=1000/30){
     cam.getWorldDirection(crtDir);crtTo.copy(screenWorld).sub(cam.position);
