@@ -55,9 +55,17 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 @media(prefers-reduced-motion:reduce){#frameWrap iframe{filter:none}}
 #frameMsg{margin:24px;text-align:center;max-width:28em;line-height:1.5;color:#d4d5d1}
 #frameMsg a{margin-top:10px;text-decoration:none}
-#boot{position:absolute;inset:0;display:grid;place-items:center;background:#20221f;color:white;text-align:center;padding:24px;z-index:10}
-#entryGate{position:absolute;inset:0;display:grid;place-items:center;background:#000;z-index:9;color:white}
-#enterExhibition{background:transparent;color:white;font:500 15px/1.2 Arial,sans-serif;letter-spacing:.02em;padding:22px;display:flex;align-items:center;gap:10px}
+#siteExternal{position:absolute;bottom:max(8px,3vh);left:50%;transform:translateX(-50%);font-size:11px;color:#aaa;text-decoration:underline;text-underline-offset:3px;white-space:nowrap}
+#site.lowPower #frameWrap iframe{filter:none}
+#site.lowPower #frameWrap:after{animation:none;opacity:.4}
+#boot{position:absolute;inset:0;display:grid;place-items:center;background:#000;color:white;text-align:center;padding:24px;z-index:10}
+#bootInner{width:min(420px,88vw);display:grid;justify-items:center;gap:20px;font:400 14px/1.5 Arial,sans-serif}
+#bootLoading{width:100%;display:grid;gap:10px}
+#bootStatus{font-size:15px}
+#bootProgress{height:2px;width:100%;overflow:hidden;background:#333}
+#bootFill{height:100%;width:0;background:#fff;transition:width .18s linear}
+#bootAdvice{margin:0;color:#d2d2d2;font-size:14px;max-width:350px}
+#enterExhibition{background:transparent;border:1px solid #fff;border-radius:999px;color:white;font:500 14px/1.2 Arial,sans-serif;padding:10px 18px;display:flex;align-items:center;gap:8px}
 #enterExhibition kbd{font:inherit;border:1px solid #777;border-radius:4px;padding:3px 6px}
 
 
@@ -95,18 +103,18 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
     <feComposite in="lineSample" in2="SourceGraphic" operator="arithmetic" k1="0" k2="0.25" k3="0.75" k4="0"/>
   </filter></defs>
 </svg>
-<canvas id="scene" tabindex="0" aria-label="Пространство выставки. WASD или стрелки — движение, мышь — обзор, E — действие."></canvas>
+<canvas id="scene" tabindex="0" aria-label="Пространство выставки. WASD или стрелки — движение, мышь — обзор, Enter — действие."></canvas>
 <div id="veil"></div>
 <div id="ui" hidden>
   <div id="leftControls"><button id="pause" title="Esc — освободить мышь; клик по сцене — продолжить">Курсор — esc</button><div id="audioControls" hidden></div></div>
   <div id="center">
 
-    <button id="action" class="pill" hidden><kbd>E</kbd><span></span></button>
+    <button id="action" class="pill" hidden><kbd>Enter</kbd><span></span></button>
   </div>
   <span id="note" role="status" hidden></span>
 </div>
 <div id="site" role="dialog" aria-modal="true" aria-label="Сайт Общества сакральной машины" hidden>
-  <div class="dialog" tabindex="-1"><div id="frameWrap"></div></div>
+  <div class="dialog" tabindex="-1"><div id="frameWrap"></div></div><a id="siteExternal" target="_blank" rel="noopener noreferrer">Открыть в отдельной вкладке</a>
 </div>
 
 <div id="techPanel" role="dialog" aria-modal="true" aria-label="Сервисная панель" hidden>
@@ -115,7 +123,7 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
     <form id="techForm" class="techGrid" autocomplete="off">
       <label>Ширина четырёх лучей <span class="techValue" id="beamValue"></span><input id="beamAngle" type="range" min="18" max="120" step="1"></label>
       <label>Мощность прожекторов <span class="techValue" id="powerValue"></span><input id="beamPower" type="range" min="0" max="180" step="1"></label>
-      <label>Цвет прожекторов<input id="beamColor" type="color" value="#f6bf0f"></label>
+      <label>Цвет прожекторов<input id="beamColor" type="color" value="#342ae9"></label>
       <label>Баланс спотов (передняя / задняя пара) <span class="techValue" id="beamBalanceValue"></span><input id="beamBalance" type="range" min="0" max="100" step="1"></label>
       <div class="techHint" style="margin:0">Рассеянный свет · только звуковой зал</div>
       <label>Отражённый свет стен <span class="techValue" id="wallBounceValue"></span><input id="wallBounce" type="range" min="0" max="300" step="1"></label>
@@ -124,8 +132,10 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
       <label>Настольная лампа <span class="techValue" id="deskLampValue"></span><input id="deskLampPower" type="range" min="0" max="1000" step="1"></label>
       <label>SEED<input id="seedInput" type="text" maxlength="8" inputmode="latin" spellcheck="false" placeholder="8HEX"></label>
       <label>Громкость FM <span class="techValue" id="fmVolumeValue"></span><input id="fmVolume" type="range" min="0" max="100" step="1"></label>
-      <div class="fmModes" role="group" aria-label="Режим FM"><button type="button" id="fmPrime" aria-pressed="true">Prime</button><button type="button" id="fmSeq" aria-pressed="false">Sequencer</button></div>
-      <label>Фильтр FM <span class="techValue" id="fmFilterValue"></span><input id="fmFilter" type="range" min="-100" max="100" step="1"><span class="fmScale"><span>LP</span><span>0</span><span>HP</span></span></label>
+      <div class="fmModes" role="group" aria-label="Режим FM"><button type="button" id="fmPrime" aria-pressed="true">Prime</button><button type="button" id="fmSeq" aria-pressed="false">Sequencer</button><button type="button" id="fmEvo" aria-pressed="false">Evolution</button></div>
+      <div class="fmModes" role="group" aria-label="Фильтр FM"><button type="button" id="filterOff">OFF</button><button type="button" id="filterLP">LP</button><button type="button" id="filterBP">BP</button><button type="button" id="filterHP">HP</button></div>
+      <label id="fmFrequencyLabel">Частота FM <span class="techValue" id="fmFilterValue"></span><input id="fmFilter" type="range" min="0" max="1000" step="1"><span class="fmScale"><span>20 Гц</span><span>20 кГц</span></span></label>
+      <label id="fmWidthLabel" hidden>Ширина полосы <span class="techValue" id="fmWidthValue"></span><input id="fmWidth" type="range" min="0.25" max="8" step="0.05"></label>
       <pre id="fmReadout" aria-label="Текущие параметры FM"></pre>
       <button type="button" id="fmCopy">Скопировать параметры FM</button><span id="fmCopyState" role="status"></span>
     </form>
@@ -133,11 +143,15 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
   </div>
 </div>
 
-<div id="entryGate" hidden><button id="enterExhibition" type="button">Войти <kbd>E</kbd></button></div>
-<div id="boot" role="status">Загрузка… подключите наушники или колонки</div>
+<div id="boot"><div id="bootInner">
+  <div id="bootLoading"><div id="bootStatus" role="status">Загрузка...</div><div id="bootProgress" role="progressbar" aria-label="Загрузка" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><div id="bootFill"></div></div></div>
+  <p id="bootAdvice">Рекомендую обеспечить себе темноту и хороший звук для наилучшего опыта погружения в медитацию</p>
+  <button id="enterExhibition" type="button" hidden>Войти <kbd>Enter</kbd></button>
+</div></div>
+
 </main>
-<script src="./visual.js?v=16.2"></script>
-<script src="./sound.js?v=16.2"></script>
+<script src="./visual.js?v=16.3"></script>
+<script src="./sound.js?v=16.3"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -212,7 +226,12 @@ const ASSETS = {
 for(const a of ASSETS.posters) if(!a.url) a.url='assets/posters/'+a.id+'.webp';
 for(const a of ASSETS.graffiti) if(!a.url) a.url='assets/graffity/'+a.id+'.png';
 const el=id=>document.getElementById(id);
+let bootPercent=0;
+function bootProgress(value){bootPercent=Math.max(bootPercent,Math.min(100,value));el('bootFill').style.width=bootPercent+'%';el('bootProgress').setAttribute('aria-valuenow',String(Math.round(bootPercent)));}
+function bootMessage(message){el('boot').hidden=false;el('bootLoading').hidden=false;el('bootStatus').textContent=message;el('enterExhibition').hidden=true;}
 async function start(){
+await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)));
+const bootShownAt=performance.now();
 const T = await import(ASSETS.three);
 // ────────────────── BLOCK 01 — SCENE ──────────────────
 const C=CONFIG, R=C.room, F=C.fittings, P=C.palette, V=C.camera, L=C.light, PI=Math.PI, TAU=2*PI;
@@ -317,7 +336,7 @@ function loadAsset(url,apply){
   // Каждый запрос заканчивается загрузкой, ошибкой или таймаутом. После входа карты не подменяются.
   assetJobs.push(new Promise(resolve=>{
     let settled=false;
-    function finish(){if(settled)return;settled=true;clearTimeout(timeout);assetDone++;el('boot').textContent=`Загрузка изображений: ${assetDone} / ${assetJobs.length}`;resolve();}
+    function finish(){if(settled)return;settled=true;clearTimeout(timeout);assetDone++;bootProgress(5+90*assetDone/Math.max(1,assetJobs.length));resolve();}
     const timeout=setTimeout(()=>{console.warn('Таймаут изображения:',url);finish()},20000);
     try{loader.load(url,t=>{
       if(settled){t.dispose();return}
@@ -537,7 +556,7 @@ const entryFlood=spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry
 entryLights.push({light:entryFlood,level:entryFlood.intensity});
 // Предустановки пульта T. Проценты отражённого света — множители базовых уровней.
 // Ambient: 100% = 0.15. Входная зона не зависит от этих настроек.
-const hallControl={angleDeg:52,power:58,color:'#ecba16',balance:60,wallBounce:40,floorBounce:10,ambient:0};
+const hallControl={angleDeg:66,power:180,color:'#342ae9',balance:52,wallBounce:17,floorBounce:10,ambient:0};
 const deskLampControl={power:L.deskLampPercent};
 const deskLampEntry=entryLights.find(item=>item.light===visual.deskLamp.light);
 function applyDeskLamp(){
@@ -889,7 +908,7 @@ function chooseAction(){
 }
 let noteTimer=null;
 function flash(message,ms=2800){if(meditationView())return;el('note').textContent=message;el('note').hidden=false;clearTimeout(noteTimer);noteTimer=setTimeout(()=>el('note').hidden=true,ms)}
-// Скрывается только подсказка, а не само действие на E.
+// Скрывается только подсказка, а не само действие на Enter.
 function meditationView(){return [s.SIT,s.LIE].includes(player.state)||(motion&&[s.SIT,s.LIE].includes(motion.next));}
 function meditationControlsVisible(now=performance.now()){
   return !modal&&!motion&&[s.SIT,s.LIE].includes(player.state)&&(volumeDragging||now-lastMouseMove<V.standHintIdle*1000);
@@ -937,12 +956,16 @@ let fmPanelNext=0;
 function syncFMPanel(force=false){
   const info=window.OSMSound?.fmSnapshot();if(!info)return;
   const controls=info.controls,mode=info.mode,pending=info.pendingMode,queued=info.queuedMode;
-  if(force){el('fmVolume').value=Math.round(controls.volume*100);el('fmFilter').value=Math.round(controls.filter*100);}
-  el('fmVolumeValue').textContent=Math.round(controls.volume*100)+'%';
   const f=controls.filter;
-  el('fmFilterValue').textContent=Math.abs(f)<.005?'Нейтрально':(f<0?'LP ':'HP ')+Math.round(info.filterHz)+' Гц';
+  if(force){el('fmVolume').value=Math.round(controls.volume*100);el('fmFilter').value=Math.round(1000*Math.log(f.hz/20)/Math.log(1000));el('fmWidth').value=f.width;}
+  el('fmVolumeValue').textContent=Math.round(controls.volume*100)+'%';
+  for(const [id,key] of [['filterOff','OFF'],['filterLP','LP'],['filterBP','BP'],['filterHP','HP']])el(id).setAttribute('aria-pressed',String(f.mode===key));
+  el('fmFrequencyLabel').hidden=f.mode==='OFF';el('fmWidthLabel').hidden=f.mode!=='BP';
+  el('fmFilterValue').textContent=Math.round(info.filterHz)+' Гц'+(f.mode==='BP'?' · '+Math.round(info.filterEdges.lo)+'–'+Math.round(info.filterEdges.hi)+' Гц':'');
+  el('fmWidthValue').textContent=Number(f.width.toFixed(2))+' окт.';
   el('fmPrime').setAttribute('aria-pressed',String((queued||pending||mode)==='Prime'));
   el('fmSeq').setAttribute('aria-pressed',String((queued||pending||mode)==='Sequencer'));
+  el('fmEvo').setAttribute('aria-pressed',String((queued||pending||mode)==='Evolution'));
   const p=info.parameters,fmt=(n,d=2)=>Number.isFinite(n)?Number(n.toFixed(d)):'—';
   const parts=[mode+(pending?' → '+pending:'')+(queued?' → '+queued:''),'Транспорт: '+fmt(info.transportSeconds,1)+' с · 60 BPM'];
   if(p){if(mode==='Prime'&&!info.primeActive)parts.push('Prime: параметры последней / предстоящей ноты');parts.push('Hz '+fmt(p.frequency,2)+' · Index '+fmt(p.index)+' · Harm '+fmt(p.harmonicity));
@@ -950,7 +973,8 @@ function syncFMPanel(force=false){
     parts.push('LP '+fmt(p.filterHz,0)+' Hz · Q '+fmt(p.filterQ));
     parts.push('A/D/S/R '+[p.attack,p.decay,p.sustain,p.release].map(n=>fmt(n,3)).join(' / ')+' · Gate '+fmt(p.gate,3));
     if(p.sends)parts.push('Ch / Sp / D / PP: '+p.sends.map(n=>fmt(n)).join(' / '));}
-  if(info.steps)parts.push('8 шагов (Hz): '+info.steps.map((n,i)=>(i===info.stepIndex&&mode==='Sequencer'?'['+fmt(n,1)+']':fmt(n,1))).join(' · '));
+  if(info.steps)parts.push('8 шагов (Hz): '+info.steps.map((n,i)=>(i===info.stepIndex&&mode!=='Prime'?'['+fmt(n,1)+']':fmt(n,1))).join(' · '));
+  if(mode==='Evolution'&&info.evolutionGroups)parts.push('Evolution: '+info.evolutionGroups.join(' + ')+' · '+fmt(info.evolutionSeconds/60,1)+' мин'+(info.nextMergeSeconds!==null?' · слияние через '+fmt(info.nextMergeSeconds,0)+' с':' · финальная форма'));
   if(info.nextParameterMutation!==null)parts.push('След. мутация тембра через '+fmt(info.nextParameterMutation,1)+' с');
   el('fmReadout').textContent=parts.join('\n');
 }
@@ -1010,17 +1034,17 @@ for(const event of ['pointerup','pointercancel'])window.addEventListener(event,(
 el('audioControls').addEventListener('input',()=>{lastMouseMove=performance.now()});
 const movementKeys=new Set(['KeyQ','KeyA','KeyD','KeyW','KeyS','ArrowLeft','ArrowRight','ArrowUp','ArrowDown']);
 window.addEventListener('keydown',e=>{
-  if(!entered){if(ready&&e.code==='KeyE'&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();enterExhibition()}return}
+  if(!entered){if(ready&&(e.code==='Enter'||e.code==='NumpadEnter')&&!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();enterExhibition()}return}
   if(entryAnimation&&e.code!=='Escape')return;
   if(e.code==='Escape'){if(modal==='site')closeSite();else if(modal==='tech')closeTechPanel();else stopControl();return}
-  if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&e.code==='KeyE'&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();leavePlace();engage();return}
+  if(!modal&&!active&&!motion&&[s.SIT,s.LIE].includes(player.state)&&(e.code==='Enter'||e.code==='NumpadEnter')&&!e.repeat&&e.target?.id!=='audioVolume'){e.preventDefault();leavePlace();engage();return}
   if(e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.code==='KeyT'&&!e.repeat&&!(e.target?.tagName==='INPUT'&&['text','search','email','password','url','tel','number'].includes(e.target.type))&&e.target?.tagName!=='TEXTAREA'&&!e.target?.isContentEditable){
     if(modal==='tech'){e.preventDefault();closeTechPanel();return}
     if(controlPanelAccess()){e.preventDefault();openTechPanel();return}
   }
   if(!active||modal)return;
-  if(e.code==='KeyE'){e.preventDefault();if(!e.repeat)invoke();return}
+  if((e.code==='Enter'||e.code==='NumpadEnter')){e.preventDefault();if(!e.repeat)invoke();return}
   if(movementKeys.has(e.code)){e.preventDefault();if(!motion)keys.add(e.code)}
 });
 window.addEventListener('keyup',e=>keys.delete(e.code));
@@ -1032,14 +1056,20 @@ canvas.addEventListener('wheel',e=>{if(![s.SIT,s.LIE].includes(player.state)||mo
 function openSite(){
   if(modal)return;modal='site';stopControl();el('ui').inert=true;
   const wrap=el('frameWrap'),frame=document.createElement('iframe');
+  cancelAnimationFrame(drawHandle);drawHandle=0;
+  el('site').classList.toggle('lowPower',qualityTier<=1||(navigator.hardwareConcurrency||8)<=4);
+  el('siteExternal').href=ASSETS.site;
+  el('crtIframeOffset').setAttribute('dy','0');
   frame.title='Сайт Общества сакральной машины';frame.referrerPolicy='strict-origin-when-cross-origin';
   // Загружаем реальный сайт; ограничение frame-ancestors / X-Frame-Options проверяет браузер.
   frame.addEventListener('load',()=>{try{frame.contentWindow.addEventListener('keydown',e=>{if(e.key==='Escape'){e.preventDefault();closeSite()}},true)}catch{}});
-  frame.src=ASSETS.site;wrap.replaceChildren(frame);
+  wrap.replaceChildren(frame);
+  // Даём освободить кадр и заполнить аудиобуфер до загрузки тяжёлой страницы.
+  setTimeout(()=>{if(modal==='site'&&frame.isConnected)frame.src=ASSETS.site;},120);
   el('site').hidden=false;el('site').querySelector('.dialog').focus({preventScroll:true})
 }
 function closeSite(){
-  if(modal!=='site')return;el('frameWrap').replaceChildren();el('site').hidden=true;modal='';el('ui').inert=false;pause();el('pause').focus({preventScroll:true})
+  if(modal!=='site')return;el('frameWrap').replaceChildren();el('site').hidden=true;modal='';el('ui').inert=false;pause();el('pause').focus({preventScroll:true});prevTime=performance.now();dirty=true;if(!drawHandle)drawHandle=requestAnimationFrame(draw)
 }
 el('site').addEventListener('click',e=>{if(e.target===el('site'))closeSite()});
 el('techPanel').addEventListener('click',e=>{if(e.target===el('techPanel'))closeTechPanel()});
@@ -1049,8 +1079,10 @@ for(const [id,key] of [['wallBounce','wallBounce'],['floorBounce','floorBounce']
 }
 el('deskLampPower').addEventListener('input',e=>{deskLampControl.power=Number(e.target.value);el('deskLampValue').textContent=deskLampControl.power+'%';applyDeskLamp();previousRoomMix=-1;dirty=true;});
 el('fmVolume').addEventListener('input',e=>{window.OSMSound?.setFMVolume(Number(e.target.value)/100);syncFMPanel()});
-el('fmFilter').addEventListener('input',e=>{window.OSMSound?.setFMFilter(Number(e.target.value)/100);syncFMPanel()});
-for(const [id,mode] of [['fmPrime','Prime'],['fmSeq','Sequencer']])el(id).addEventListener('click',()=>{window.OSMSound?.setFMMode(mode);syncFMPanel()});
+el('fmFilter').addEventListener('input',e=>{window.OSMSound?.setFMFilter({hz:20*1000**(Number(e.target.value)/1000)});syncFMPanel()});
+el('fmWidth').addEventListener('input',e=>{window.OSMSound?.setFMFilter({width:Number(e.target.value)});syncFMPanel()});
+for(const [id,mode] of [['filterOff','OFF'],['filterLP','LP'],['filterBP','BP'],['filterHP','HP']])el(id).addEventListener('click',()=>{window.OSMSound?.setFMFilter({mode});syncFMPanel(true)});
+for(const [id,mode] of [['fmPrime','Prime'],['fmSeq','Sequencer'],['fmEvo','Evolution']])el(id).addEventListener('click',()=>{window.OSMSound?.setFMMode(mode);syncFMPanel()});
 el('fmCopy').addEventListener('click',async()=>{
   const info=window.OSMSound?.fmSnapshot();if(!info)return;
   const text=JSON.stringify(info,null,2);let ok=false;
@@ -1105,7 +1137,7 @@ function enterExhibition(){
   if(!ready||entered)return;
   entered=true;entryAnimation={elapsed:0};
   player.x=V.spawn.x;player.z=end+.40;player.y=V.stand;player.yaw=0;player.pitch=-.07;resetInput();
-  el('veil').style.opacity='1';el('entryGate').hidden=true;el('ui').hidden=true;
+  el('veil').style.opacity='1';el('boot').hidden=true;el('ui').hidden=true;
   AUDIO.activate();engage();dirty=true;
 }
 el('enterExhibition').addEventListener('click',enterExhibition);
@@ -1164,14 +1196,7 @@ function updateLighting(dt){
 }
 // Адаптация по интервалам последовательных реально отрисованных кадров.
 // Не учитываем паузы, скрытую вкладку и 24-Гц обновление CRT в неподвижном кадре.
-let qualityFrames=[],lastQualityFrame=0,qualityCooldown=0,crtLast=-Infinity,iframeJitterLast=-Infinity;
-// Искажение iframe — только внешний SVG-фильтр, без вмешательства в сайт.
-// Редкое изменение фазы линий, без постоянной деформации всего изображения.
-function updateIframeJitter(time){
-  if(modal!=='site'||document.hidden||reduced.matches||time-iframeJitterLast<180)return;
-  iframeJitterLast=time;
-  el('crtIframeOffset').setAttribute('dy',String(Math.round(3*Math.sin(time*.0021)+2*Math.sin(time*.0073))));
-}
+let qualityFrames=[],lastQualityFrame=0,qualityCooldown=0,crtLast=-Infinity;
 const crtDir=new T.Vector3(),crtTo=new T.Vector3();
 function changeQuality(tier,time){
   if(tier===qualityTier)return;qualityTier=tier;qualityCooldown=time+8000;qualityFrames=[];
@@ -1191,7 +1216,9 @@ function observeQuality(time,continuous){
   if(p75>35&&qualityTier>0)changeQuality(qualityTier-1,time);
   else if(p75<20&&qualityTier<L.quality.dpr.length-1&&devicePixelRatio>L.quality.dpr[qualityTier])changeQuality(qualityTier+1,time);
 }
+let drawHandle=0;
 function draw(time){
+  drawHandle=0;if(modal==='site')return;
   const dt=Math.min(.05,Math.max(0,(time-prevTime)/1000));prevTime=time;
   let clothChanged=false;
   if(entryAnimation){tickEntrance(dt)}
@@ -1218,7 +1245,7 @@ function draw(time){
   const lightingChanged=updateLighting(dt);
   const ledChanged=!document.hidden&&!modal&&player.z<hallWall&&visual.indicators(time/1000);
   if(modal==='tech'&&time>=fmPanelNext){fmPanelNext=time+200;syncFMPanel()}
-  updateIframeJitter(time);
+  // При открытом сайте цикл полностью остановлен; CRT iframe статичен.
   let crtChanged=false;
   if(!document.hidden&&modal!=='site'&&!reduced.matches&&player.z>R.fenceZ-.1&&time-crtLast>=1000/30){
     cam.getWorldDirection(crtDir);crtTo.copy(screenWorld).sub(cam.position);
@@ -1230,20 +1257,24 @@ function draw(time){
     renderer.render(scene,cam);lastView=view;dirty=false;assetDirty=false;
     observeQuality(time,moving||clothChanged||lightingChanged);
   }else if(document.hidden||modal||!moving){lastQualityFrame=0;qualityFrames=[];}
-  requestAnimationFrame(draw)
+  drawHandle=requestAnimationFrame(draw)
 }
-canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopControl();el('boot').hidden=false;el('boot').textContent='Восстанавливается 3D-пространство…'});
-canvas.addEventListener('webglcontextrestored',()=>{dirty=true;renderer.shadowMap.needsUpdate=true;if(ready)el('boot').hidden=true});
+canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();stopControl();bootMessage('Восстанавливается 3D-пространство…')});
+canvas.addEventListener('webglcontextrestored',()=>{dirty=true;renderer.shadowMap.needsUpdate=true;if(ready){if(entered)el('boot').hidden=true;else{el('bootLoading').hidden=true;el('enterExhibition').hidden=false;}}});
 // Все карты загружены либо окончательно признаны недоступными до экрана входа.
+bootProgress(5+90*assetDone/Math.max(1,assetJobs.length));
 await Promise.all(assetJobs);
-el('boot').textContent='Подготовка пространства…';
+bootProgress(95);
 await new Promise(resolve=>requestAnimationFrame(resolve));
 const textures=new Set();scene.traverse(o=>{if(!o.isMesh)return;for(const m of (Array.isArray(o.material)?o.material:[o.material]))for(const v of Object.values(m))if(v?.isTexture)textures.add(v)});
 for(const texture of textures)renderer.initTexture(texture);
 updateLighting(.05);renderer.compile(scene,cam);renderer.render(scene,cam);
-ready=true;el('entryGate').hidden=false;el('boot').hidden=true;el('enterExhibition').focus({preventScroll:true});requestAnimationFrame(draw)
+bootProgress(100);
+// Минимум 7 секунд с момента появления единого экрана загрузки.
+await new Promise(resolve=>setTimeout(resolve,Math.max(0,7000-(performance.now()-bootShownAt))));
+ready=true;el('bootLoading').hidden=true;el('enterExhibition').hidden=false;el('enterExhibition').focus({preventScroll:true});drawHandle=requestAnimationFrame(draw)
 }
-start().catch(err=>{console.error(err);el('boot').textContent='Не удалось открыть 3D-пространство. Проверь подключение к интернету и поддержку WebGL, затем обнови страницу.'});
+start().catch(err=>{console.error(err);bootMessage('Не удалось открыть 3D-пространство. Проверь подключение к интернету и поддержку WebGL, затем обнови страницу.')});
 </script>
 </body>
 </html>

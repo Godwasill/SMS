@@ -10,7 +10,7 @@
     chamber: { seconds: 3.4, return: .53 }, spring: { seconds: 2.6, return: .34 },
     delay: { beats: .75, feedback: .36, return: .44 },
     pingpong: { beats: .50, feedback: .47, return: .43 },
-    root: 55, lookAhead: .65, schedulerMs: 80,
+    root: 55, lookAhead: 1.25, schedulerMs: 65,
     // Prime clock: every croak is a prime on the eighth-note grid.
     // Euler contribution -ln(1-p^(-s)) controls index/accent; no pitch glide.
     fm: { primeStepBeats: .5, primeWindowMax: 8192, zetaS: 1.35,
@@ -21,7 +21,7 @@
     fxGap: [9,24], droneLevel: .28, fmLevel: .0266,
     sequencer: {steps:8, stepBeats:.25, level:.023, lowHz:34, highHz:176,
       stepMutationCycles:[5,8], parameterMutationCycles:[21,34], minParameterSeconds:40},
-    fmControl:{defaultVolume:.19, referenceVolume:.75, mode:'Sequencer', filter:1}
+    fmControl:{defaultVolume:.19, referenceVolume:.75, mode:'Sequencer', filter:{mode:'HP',hz:1400,width:2}}
   };
   const C=AUDIO_CONFIG, TAU=2*Math.PI, beat=60/C.bpm, step=beat/4;
   const db=x=>Number.isFinite(x)?10**(x/20):0;
@@ -102,9 +102,10 @@
   const goldenInterval=(n,low,high)=>Math.floor((n+1)*phi)-Math.floor(n*phi)===1?low:high;
   // Два независимых PRNG: мутации шагов не сдвигают последовательность тембров.
   // Каждый интервал кратен целому восьмишаговому циклу; тембр не меняется чаще 40 с.
-  function sequenceModel(s){
+  function sequenceModel(s,evolution=false){
     const S=C.sequencer,notes=prng(hash(s,0x53455131)),tone=prng(hash(s,0x53455132));
     const pickHz=()=>{const base=[36.71,41.2,44.5,49,55,61.875,66,73.33,82.5,91.67,110,123.75,146.67,165];
+      if(evolution){const f=24*Math.pow(420/24,notes());return Number(f.toFixed(3));}
       return Number(clamp(base[Math.floor(notes()*base.length)]*(.98+.04*notes()),S.lowHz,S.highHz).toFixed(3));};
     let steps=Array.from({length:S.steps},pickHz),stepN=0,paramN=0,revision=0;
     const range=(a,b)=>mix(a,b,tone()),choose=a=>a[Math.floor(tone()*a.length)];
@@ -113,8 +114,8 @@
       // Gate = attack + decay + sustain; абсолютная пауза >= 14 мс на каждом шаге.
       const gate=Math.max(attack+decay+.014,Math.min(seqStep-release-.014,seqStep*range(.59,.77)));
       const sustain=range(.48,.80);
-      return {index:range(4.6,12.5),harmonicity:choose([1.5,2,2.5,3,4,5,6]),selfAM:range(.22,.60),oscVolume:range(.54,.76),
-        foldDrive:choose(C.fm.foldDrive),foldMix:range(.56,.84),filterHz:range(620,1850),filterQ:range(.85,2.5),
+      return {index:evolution?range(2,18):range(4.6,12.5),harmonicity:choose(evolution?[.5,.75,1,1.5,2,2.5,3,4,5,6,7,8]:[1.5,2,2.5,3,4,5,6]),selfAM:evolution?range(.10,.85):range(.22,.60),oscVolume:range(.54,.76),
+        foldDrive:choose(C.fm.foldDrive),foldMix:range(.56,.84),filterHz:evolution?range(800,5500):range(620,1850),filterQ:range(.85,2.5),
         attack,decay,sustain,release,gate,life:gate+release,
         sends:[range(.13,.40),range(.035,.20),range(.06,.30),range(.08,.34)]};
     }
@@ -135,19 +136,46 @@
     }
     return {at};
   }
-  let seqModel=sequenceModel(seedInt),seqTick=0,seqHistory=[],primeHistory=[];
-  let fmMode=C.fmControl.mode,pendingMode=null,pendingAt=Infinity,queuedMode=null,fmVolume=C.fmControl.defaultVolume,fmFilter=C.fmControl.filter;
+  const FM_MODES=['Prime','Sequencer','Evolution'];
+  const evolutionDuration=40*60;
+  function evolutionModel(s){
+    const model=sequenceModel(s,true),r=prng(hash(s,0x45564f4c));
+    const weights=Array.from({length:7},(_,i)=>goldenInterval(i,1,phi));
+    const total=weights.reduce((a,b)=>a+b,0),boundaries=[];let sum=0;
+    for(const w of weights){sum+=w;boundaries.push(Math.round(evolutionDuration*sum/total/(seqCycleTicks*seqStep))*seqCycleTicks);}
+    let groups=Array(8).fill(1),stage=0;
+    return {at(tick){
+      const base=model.at(tick);
+      while(stage<boundaries.length&&tick>=boundaries[stage]){
+        const i=Math.floor(r()*(groups.length-1));groups=groups.slice();groups.splice(i,2,groups[i]+groups[i+1]);stage++;
+      }
+      let start=0,size=groups[0];for(const n of groups){size=n;if(base.stepIndex<start+n)break;start+=n;}
+      const extra=(size-1)*seqStep,parameters={...base.parameters,gate:base.parameters.gate+extra,life:base.parameters.life+extra};
+      return {...base,type:'evolutionNote',frequency:base.steps[start],parameters,life:parameters.life,trigger:base.stepIndex===start,groups:groups.slice(),stage,groupStart:start,groupLength:size,nextMergeTick:boundaries[stage]??null};
+    }};
+  }
+  let seqModel=sequenceModel(seedInt),seqTick=0,seqHistory=[],primeHistory=[],evoModel=null,evoEpoch=0,evoHistory=[],lastScheduledMode=null;
+  let fmMode=C.fmControl.mode,pendingMode=null,pendingAt=Infinity,queuedMode=null,fmVolume=C.fmControl.defaultVolume,fmFilter={...C.fmControl.filter};
   const modeAt=t=>pendingMode&&t>=pendingAt-1e-7?pendingMode:fmMode;
-  function filterCutoff(value,sr=48000){return value<0?Math.min(sr*.475,18000*Math.pow(240/18000,-value)):value>0?18*Math.pow(1400/18,value):sr*.475;}
+  function filterEdges(value,sr=48000){
+    const max=Math.min(20000,sr*.475),hz=clamp(value.hz,20,max),ratio=2**(value.width/2);
+    return {hz,lo:clamp(hz/ratio,20,max),hi:clamp(hz*ratio,20,max)};
+  }
   function applyFMFilter(g,value,t,immediate=false){
-    const amount=clamp(Math.abs(value)*5,0,1),cut=filterCutoff(value,g.sampleRate),f=g.fm;
+    const f=g.fm,edges=filterEdges(value,g.sampleRate);
     const set=(p,v)=>immediate?p.setValueAtTime(v,t):p.setTargetAtTime(v,t,.035);
-    // Центр — настоящий bypass; соседние режимы подключаются плавно.
-    set(f.bypass.gain,1-amount);set(f.lowMix.gain,value<0?amount:0);set(f.highMix.gain,value>0?amount:0);
-    if(value<0)set(f.low.frequency,cut);else if(value>0)set(f.high.frequency,cut);
+    const highOn=value.mode==='HP'||value.mode==='BP',lowOn=value.mode==='LP'||value.mode==='BP';
+    for(const n of f.high)set(n.frequency,value.mode==='BP'?edges.lo:edges.hz);
+    for(const n of f.low)set(n.frequency,value.mode==='BP'?edges.hi:edges.hz);
+    set(f.highDry.gain,highOn?0:1);set(f.highWet.gain,highOn?1:0);
+    set(f.lowDry.gain,lowOn?0:1);set(f.lowWet.gain,lowOn?1:0);
   }
   function setFMVolume(value){if(!Number.isFinite(value))return;fmVolume=clamp(value,0,1);if(graph)graph.fm.volume.gain.setTargetAtTime(fmVolume/C.fmControl.referenceVolume,clock(),.035);}
-  function setFMFilter(value){if(!Number.isFinite(value))return;fmFilter=clamp(value,-1,1);if(graph)applyFMFilter(graph,fmFilter,clock());}
+  function setFMFilter(value){
+    if(!value||typeof value!=='object')return;
+    fmFilter={mode:['OFF','LP','BP','HP'].includes(value.mode)?value.mode:fmFilter.mode,hz:Number.isFinite(value.hz)?clamp(value.hz,20,20000):fmFilter.hz,width:Number.isFinite(value.width)?clamp(value.width,.25,8):fmFilter.width};
+    if(graph)applyFMFilter(graph,fmFilter,clock());
+  }
 
   const gain=(ctx,value=1)=>{const n=ctx.createGain();n.gain.value=value;return n};
   const filt=(ctx,type,hz,q=.707)=>{const n=ctx.createBiquadFilter();n.type=type;n.frequency.value=hz;n.Q.value=q;return n};
@@ -225,9 +253,14 @@
       }
       if(i===1){
         // Один FM bus, общий компрессор и limiter, общий фильтр и все четыре sends.
-        const volume=gain(ctx,fmVolume/C.fmControl.referenceVolume),bypass=gain(ctx,1),low=filt(ctx,'lowpass',Math.min(18000,ctx.sampleRate*.475),.82),high=filt(ctx,'highpass',18,.82),lowMix=gain(ctx,0),highMix=gain(ctx,0),sum=gain(ctx);
-        source.connect(volume);volume.connect(bypass).connect(sum);volume.connect(low).connect(lowMix).connect(sum);volume.connect(high).connect(highMix).connect(sum);source=sum;
-        fmControls={volume,bypass,low,high,lowMix,highMix};
+        const volume=gain(ctx,fmVolume/C.fmControl.referenceVolume);
+        // Две каскадные пары Butterworth (24 dB/oct). OFF — настоящий bypass.
+        // BP: независимо сглаживаемые верхняя и нижняя границы полосы.
+        const high=[filt(ctx,'highpass',1400,.5411961),filt(ctx,'highpass',1400,1.306563)],low=[filt(ctx,'lowpass',1400,.5411961),filt(ctx,'lowpass',1400,1.306563)];
+        const highDry=gain(ctx,1),highWet=gain(ctx,0),mid=gain(ctx),lowDry=gain(ctx,1),lowWet=gain(ctx,0),sum=gain(ctx);
+        source.connect(volume);volume.connect(highDry).connect(mid);volume.connect(high[0]).connect(high[1]).connect(highWet).connect(mid);
+        mid.connect(lowDry).connect(sum);mid.connect(low[0]).connect(low[1]).connect(lowWet).connect(sum);source=sum;
+        fmControls={volume,high,low,highDry,highWet,lowDry,lowWet};
       }
       source.connect(dry).connect(mixBus);
       if(i===0)source.connect(leakLP);
@@ -236,7 +269,7 @@
     });
     const fm=fmControls;
     fm.primeGate=gain(ctx,initialMode==='Prime'?1:0);fm.seqGate=gain(ctx,initialMode==='Sequencer'?1:0);
-    fm.primeGate.connect(families[1].input);fm.seqGate.connect(families[1].input);
+    fm.evoGate=gain(ctx,initialMode==='Evolution'?1:0);fm.primeGate.connect(families[1].input);fm.seqGate.connect(families[1].input);fm.evoGate.connect(families[1].input);
     const hp=filt(ctx,'highpass',28),comp=ctx.createDynamicsCompressor(),form=gain(ctx,0),perception=filt(ctx,'lowpass',150),level=gain(ctx,0),makeup=gain(ctx,C.master/C.defaultVolume),master=gain(ctx,volume),limiter=ctx.createDynamicsCompressor();
     comp.threshold.value=-20;comp.knee.value=12;comp.ratio.value=2.2;comp.attack.value=.012;comp.release.value=.20;
     limiter.threshold.value=-2.5;limiter.knee.value=0;limiter.ratio.value=28;limiter.attack.value=.001;limiter.release.value=.12;
@@ -252,7 +285,7 @@
     mixBus.connect(hp).connect(comp).connect(form).connect(perception).connect(level).connect(makeup).connect(limiter).connect(ceiling).connect(master).connect(outputGate).connect(output);
     const graph={families,fm,leak,leakFade,sampleRate:ctx.sampleRate,form,perception,level,master,analyzer,wet,outputGate,
       fmSendMode:null,lastSeqRevision:-1,primeSends:[.20,.07,.08,.10],
-      dispose(){outputGate.disconnect();for(const n of feedbackNodes)n.disconnect();for(const f of families)f.input.disconnect();fm.primeGate.disconnect();fm.seqGate.disconnect();leak.disconnect();leakFade.disconnect();}};
+      dispose(){outputGate.disconnect();for(const n of feedbackNodes)n.disconnect();for(const f of families)f.input.disconnect();fm.primeGate.disconnect();fm.seqGate.disconnect();fm.evoGate.disconnect();leak.disconnect();leakFade.disconnect();}};
     applyFMFilter(graph,fmFilter,ctx.currentTime,true);return graph;
   }
   function panner(ctx,where){const p=ctx.createStereoPanner();p.pan.value=where;return p}
@@ -357,9 +390,9 @@
       const r=prng(e.seed),life=Math.min(e.life,end-t-.03),peak=C.fmLevel*e.energy*mix(.72,.92,r()),pan=mix(-.55,.55,r());
       harmonicFM(ctx,graph.fm.primeGate,t,life,e,peak,pan);
       return {...primeParameters(e,life,ctx.sampleRate),sends:graph.primeSends.slice(),peak,pan};
-    }else if(e.type==='seqNote'&&mode==='Sequencer'){
-      if(graph.fmSendMode!=='Sequencer'||graph.lastSeqRevision!==e.revision){exactSends(graph,e.parameters.sends,t);graph.fmSendMode='Sequencer';graph.lastSeqRevision=e.revision;}
-      sequencerVoice(ctx,graph.fm.seqGate,e,t);
+    }else if((e.type==='seqNote'&&mode==='Sequencer')||(e.type==='evolutionNote'&&mode==='Evolution'&&e.trigger)){
+      if(graph.fmSendMode!==mode||graph.lastSeqRevision!==e.revision){exactSends(graph,e.parameters.sends,t);graph.fmSendMode=mode;graph.lastSeqRevision=e.revision;}
+      sequencerVoice(ctx,mode==='Evolution'?graph.fm.evoGate:graph.fm.seqGate,e,t);
     }
   }
   let ctx=null,graph=null,origin=0,cursor=0,cycle=0,cyclePlan=timeline(plan),timer=null,started=false,state='silence',slider=null,api=null,volume=C.defaultVolume;
@@ -372,12 +405,12 @@
     }
   }
   function setFMMode(mode){
-    if(!['Prime','Sequencer'].includes(mode))return;
+    if(!FM_MODES.includes(mode))return;
     const now=clock();commitMode(now);
     if(!started||!graph){fmMode=mode;pendingMode=null;pendingAt=Infinity;queuedMode=null;
-      if(graph){graph.fm.primeGate.gain.setTargetAtTime(mode==='Prime'?1:0,now,.012);graph.fm.seqGate.gain.setTargetAtTime(mode==='Sequencer'?1:0,now,.012);}return;}
+      if(graph){graph.fm.primeGate.gain.setTargetAtTime(mode==='Prime'?1:0,now,.012);graph.fm.seqGate.gain.setTargetAtTime(mode==='Sequencer'?1:0,now,.012);graph.fm.evoGate.gain.setTargetAtTime(mode==='Evolution'?1:0,now,.012);}return;}
     if(mode===(pendingMode||fmMode)){queuedMode=null;return;}
-    const gates=[[graph.fm.primeGate.gain,'Prime'],[graph.fm.seqGate.gain,'Sequencer']];
+    const gates=[[graph.fm.primeGate.gain,'Prime'],[graph.fm.seqGate.gain,'Sequencer'],[graph.fm.evoGate.gain,'Evolution']];
     if(pendingMode){
       // Если scheduler уже увидел границу, не отменяем подготовленные ноты.
       if(now+C.lookAhead>=pendingAt-.06){queuedMode=mode;return;}
@@ -387,7 +420,7 @@
     if(mode===fmMode)return;
     // Граница за lookahead; сначала закрыть старый dry-вход FM, затем открыть новый.
     // Пауза между ними не затрагивает общие ревербы, delay, дрон или transport origin.
-    pendingAt=origin+Math.ceil((now+C.lookAhead+.075-origin)/seqStep)*seqStep;pendingMode=mode;
+    pendingAt=origin+Math.ceil((now+C.lookAhead+.075-origin)/(seqStep*seqCycleTicks))*seqStep*seqCycleTicks;pendingMode=mode;
     for(const [param,name] of gates){
       param.setValueAtTime(name===fmMode?1:0,pendingAt-.055);
       param.linearRampToValueAtTime(0,pendingAt-.018);
@@ -399,14 +432,14 @@
   function currentEntry(history,now){for(let i=history.length-1;i>=0;i--)if(history[i].at<=now+1e-5)return history[i];return null;}
   function fmSnapshot(){
     const now=clock();commitMode(now);
-    const seq=currentEntry(seqHistory,now)?.event||sequenceModel(seedInt).at(0),prime=currentEntry(primeHistory,now);
+    const seq=fmMode==='Evolution'?(currentEntry(evoHistory,now)?.event||evolutionModel(seedInt).at(0)):(currentEntry(seqHistory,now)?.event||sequenceModel(seedInt).at(0)),prime=currentEntry(primeHistory,now);
     const pos=started?Math.max(0,now-origin):0;
     const nextPrime=plan.find(e=>e.type==='fmNote');
     const primeParams=prime?.parameters||(nextPrime?primeParameters(nextPrime,nextPrime.life,ctx?.sampleRate||48000):null);
-    const p=fmMode==='Sequencer'?{...seq.parameters,frequency:seq.frequency,peak:C.sequencer.level}:primeParams?{...primeParams,sends:graph?.families[1].sends.map(n=>n.gain.value)||[.20,.07,.08,.10]}:null;
-    return {seed,mode:fmMode,pendingMode,queuedMode,transportSeconds:pos,bpm:C.bpm,controls:{volume:fmVolume,filter:fmFilter},filterHz:filterCutoff(fmFilter,ctx?.sampleRate),
+    const p=fmMode!=='Prime'?{...seq.parameters,frequency:seq.frequency,peak:C.sequencer.level}:primeParams?{...primeParams,sends:graph?.families[1].sends.map(n=>n.gain.value)||[.20,.07,.08,.10]}:null;
+    return {seed,mode:fmMode,pendingMode,queuedMode,transportSeconds:pos,bpm:C.bpm,controls:{volume:fmVolume,filter:{...fmFilter}},filterHz:filterEdges(fmFilter,ctx?.sampleRate).hz,filterEdges:filterEdges(fmFilter,ctx?.sampleRate),evolutionGroups:fmMode==='Evolution'?seq.groups:null,evolutionSeconds:fmMode==='Evolution'?seq.tick*seqStep:null,nextMergeSeconds:fmMode==='Evolution'&&seq.nextMergeTick!==null?Math.max(0,(seq.nextMergeTick-seq.tick)*seqStep):null,
       parameters:p,primeActive:fmMode==='Prime'&&!!prime&&now<prime.at+prime.parameters.life,steps:seq.steps.slice(),stepIndex:seq.stepIndex,
-      nextParameterMutation:Math.max(0,seq.nextParamTick*seqStep-pos),nextStepMutation:Math.max(0,seq.nextStepTick*seqStep-pos),
+      nextParameterMutation:Math.max(0,seq.nextParamTick*seqStep-(fmMode==='Evolution'?seq.tick*seqStep:pos)),nextStepMutation:Math.max(0,seq.nextStepTick*seqStep-(fmMode==='Evolution'?seq.tick*seqStep:pos)),
       sequenceParameters:{...seq.parameters,frequency:seq.frequency,peak:C.sequencer.level},sequenceRevision:seq.revision};
   }
   function pump(){
@@ -426,14 +459,19 @@
         const scheduled=Math.max(now+.012,at),p=schedule(ctx,graph,e,scheduled,Infinity,modeAt(at));
         if(p)remember(primeHistory,{at:scheduled,parameters:p});
       }else{
-        const event=seqModel.at(seqTick++);remember(seqHistory,{at:seqAt,event});
-        if(seqAt>=now+.002)schedule(ctx,graph,event,seqAt,Infinity,modeAt(seqAt));
+        const tick=seqTick++,event=seqModel.at(tick),mode=modeAt(seqAt);remember(seqHistory,{at:seqAt,event});
+        if(mode==='Evolution'){
+          if(lastScheduledMode!=='Evolution'||!evoModel){evoEpoch=tick-tick%seqCycleTicks;evoModel=evolutionModel(seedInt);evoHistory=[];}
+          const e=evoModel.at(tick-evoEpoch);remember(evoHistory,{at:seqAt,event:e});
+          if(seqAt>=now+.002)schedule(ctx,graph,e,seqAt,Infinity,mode);
+        }else if(seqAt>=now+.002)schedule(ctx,graph,event,seqAt,Infinity,mode);
+        lastScheduledMode=mode;
       }
     }
   }
   function begin(){
     if(started||!ctx||ctx.state!=='running')return;
-    origin=clock()+.08;cursor=0;cycle=0;cyclePlan=timeline(plan);seqModel=sequenceModel(seedInt);seqTick=0;seqHistory=[];primeHistory=[];started=true;
+    origin=clock()+.08;cursor=0;cycle=0;cyclePlan=timeline(plan);seqModel=sequenceModel(seedInt);seqTick=0;seqHistory=[];primeHistory=[];evoModel=null;evoHistory=[];lastScheduledMode=null;started=true;
     graph.form.gain.setValueAtTime(0,origin);graph.form.gain.linearRampToValueAtTime(1,origin+5);
     graph.leakFade.gain.setValueAtTime(0,origin);graph.leakFade.gain.linearRampToValueAtTime(1,origin+5);
     pump();timer=setInterval(pump,C.schedulerMs);
@@ -456,14 +494,14 @@
     if(!ctx){const AC=window.AudioContext||window.webkitAudioContext;if(!AC)throw Error('Web Audio недоступен');ctx=new AC({latencyHint:'playback'});graph=makeGraph(ctx);graph.master.gain.value=volume;analysisBuffer=new Float32Array(graph.analyzer.fftSize);apply(target);graph.leak.gain.value=leakTarget}
     if(ctx.state!=='running')await ctx.resume();
     if(ctx.state!=='running')throw Error('AudioContext не активирован');
-    begin(); // Вход по E запускает общий транспорт даже в первой комнате.
+    begin(); // Вход по Enter запускает общий транспорт даже в первой комнате.
   }
   async function restart(value){
     if(!/^[0-9a-f]{1,8}$/i.test(value))throw Error('Invalid seed');
     const wasStarted=started;fmMode=queuedMode||pendingMode||fmMode;pendingMode=null;queuedMode=null;pendingAt=Infinity;
     if(timer!==null)clearInterval(timer);timer=null;started=false;
     const old=graph;seedInt=parseInt(value,16)>>>0;seed=seedInt.toString(16).toUpperCase().padStart(8,'0');
-    plan=planFor(seedInt,0);cyclePlan=timeline(plan);cycle=0;cursor=0;seqModel=sequenceModel(seedInt);seqTick=0;seqHistory=[];primeHistory=[];coneEnvelope=0;ledEnvelope=ledBaseline=ledPulse=0;lastLedTime=null;lastLedTrigger=-Infinity;
+    plan=planFor(seedInt,0);cyclePlan=timeline(plan);cycle=0;cursor=0;seqModel=sequenceModel(seedInt);seqTick=0;seqHistory=[];primeHistory=[];evoModel=null;evoHistory=[];lastScheduledMode=null;coneEnvelope=0;ledEnvelope=ledBaseline=ledPulse=0;lastLedTime=null;lastLedTrigger=-Infinity;
     if(old){const t=clock();old.outputGate.gain.setTargetAtTime(0,t,.035);setTimeout(()=>old.dispose(),350);}
     if(ctx){graph=makeGraph(ctx);graph.master.gain.value=volume;analysisBuffer=new Float32Array(graph.analyzer.fftSize);apply(target);graph.leak.gain.value=leakTarget;}
     await activate();if(wasStarted)begin();return seed;
@@ -503,11 +541,11 @@
     osm.audio.connect({activate,setState,beginTransition,setMotionProgress,setLeak});
   }
   async function renderTest(seconds=45,mode=fmMode,testVolume=1){
-    if(!['Prime','Sequencer'].includes(mode))throw Error('Unknown FM mode');
+    if(!FM_MODES.includes(mode))throw Error('Unknown FM mode');
     const sr=24000,d=Math.min(C.duration,Math.max(1,seconds)),offline=new OfflineAudioContext(2,Math.ceil(d*sr),sr),g=makeGraph(offline,offline.destination,mode),t=.02;
     g.form.gain.setValueAtTime(0,t);g.form.gain.linearRampToValueAtTime(1,t+5);g.level.gain.setValueAtTime(1,0);g.perception.frequency.value=sr*.475;g.master.gain.value=clamp(testVolume,0,1);
     const events=timeline(plan).filter(e=>e.t<d-.05).slice();
-    if(mode==='Sequencer'){const model=sequenceModel(seedInt);for(let tick=0;tick*seqStep<d-.05;tick++)events.push({...model.at(tick),t:tick*seqStep});}
+    if(mode!=='Prime'){const model=mode==='Evolution'?evolutionModel(seedInt):sequenceModel(seedInt);for(let tick=0;tick*seqStep<d-.05;tick++){const e=model.at(tick);if(e.trigger!==false)events.push({...e,t:tick*seqStep});}}
     events.sort((a,b)=>a.t-b.t||(a.type==='fx'?-1:b.type==='fx'?1:0));
     for(const e of events)schedule(offline,g,e,t+e.t,Infinity,mode);
     const b=await offline.startRendering();let peak=0,squares=0,invalid=0;
@@ -515,8 +553,8 @@
     return {mode,seconds:d,peak,rms:Math.sqrt(squares/(b.length*2)),invalid};
   }
   // Diagnostic only, no public UI: exact seeded sequence across the 900 s boundary.
-  function sequencePlan(count=8,startTick=0){
-    const model=sequenceModel(seedInt),out=[];
+  function sequencePlan(count=8,startTick=0,mode='Sequencer'){
+    const model=mode==='Evolution'?evolutionModel(seedInt):sequenceModel(seedInt),out=[];
     for(let i=0;i<Math.max(0,Math.min(20000,Math.trunc(count)));i++)out.push(model.at(Math.max(0,Math.trunc(startTick))+i));return out;
   }
   window.OSMSound=Object.freeze({get seed(){return seed},restart,connect,config:C,coneSample,speakerPulse:()=>ledPulse,plan:(i=0)=>planFor(cycleSeed(i),i),renderTest,
