@@ -139,33 +139,44 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
   flatSurface(M.hallCeiling,R.width,R.length/2+frontWall,13,'hallCeiling',ASSETS.textures.hallCeiling,.00025);
   // Сохраняем последовательность геометрии и мусора v11: прежний floor расходовал 821530 значений.
   for(let i=0;i<821530;i++)rnd();
-  // Гладкая матовая краска в зале: почти белый цвет, очень слабое зерно.
-  // Один бесшовный тайл на 0.48 м, отдельный seed, без расхода общего RNG.
-  const hallPaintTile=.48;
-  const hallPaint=canvasTexture(256,256,(g,w,h)=>{
-    let n=(C.randomSeed^0x91bc2af3)>>>0;
-    const noise=()=>{n=(Math.imul(n,1664525)+1013904223)>>>0;return n/4294967296;};
-    const im=g.createImageData(w,h);
-    for(let y=0;y<h;y++)for(let x=0;x<w;x++){
-      const i=(y*w+x)*4;
-      const value=Math.round(252+(noise()-.5)*5+Math.sin(x/w*TAU*3)*Math.sin(y/h*TAU*4)*.45);
-      im.data[i]=im.data[i+1]=im.data[i+2]=value;im.data[i+3]=255;
-    }
-    g.putImageData(im,0,0);
-  });
-  hallPaint.wrapS=hallPaint.wrapT=T.RepeatWrapping;
-  M.white.map=hallPaint;M.white.bumpMap=hallPaint;M.white.bumpScale=.00022;M.white.roughness=.97;M.white.needsUpdate=true;
+  // Матовая белая краска: уникальная карта на всю стену, без повторов,
+  // периодических функций и bump-градиентов. Слабое нерегулярное зерно в albedo.
+  // Отдельный PRNG сохраняет прежнюю геометрию и раскладку объектов.
+  function hallPaintMaterial(mat,width,id){
+    const w=Math.ceil(width*176),h=Math.ceil(R.height*176);
+    const map=canvasTexture(w,h,(g,w,h)=>{
+      let n=(C.randomSeed^Math.imul(id+1,0x91bc2af3))>>>0;
+      const noise=()=>{n^=n<<13;n^=n>>>17;n^=n<<5;return (n>>>0)/4294967296-.5;};
+      const values=new Float32Array(w*h);
+      for(let i=0;i<values.length;i++)values[i]=noise();
+      const im=g.createImageData(w,h);
+      for(let y=0;y<h;y++)for(let x=0;x<w;x++){
+        const i=y*w+x,l=y*w+Math.max(0,x-1),r=y*w+Math.min(w-1,x+1);
+        const a=Math.max(0,y-1)*w+x,b=Math.min(h-1,y+1)*w+x;
+        const soft=(values[i]*4+values[l]+values[r]+values[a]+values[b])/8;
+        const value=Math.round(252+soft*5+noise()*3);
+        im.data[i*4]=im.data[i*4+1]=im.data[i*4+2]=value;im.data[i*4+3]=255;
+      }
+      g.putImageData(im,0,0);
+    });
+    mat.map=map;mat.bumpMap=null;mat.bumpScale=0;mat.roughness=.97;mat.needsUpdate=true;
+    return mat;
+  }
+  // Сначала три внешние стены зала, затем обратная сторона перегородки в divider().
+  const hallWallDepth=R.length/2+frontWall;
   scene.traverse(m=>{
     if(m.material!==M.white)return;
     m.updateWorldMatrix(true,false);
     const geo=m.geometry.clone(),pos=geo.attributes.position,uv=geo.attributes.uv,v=new T.Vector3();
-    const side=m.scale.x<m.scale.z;
+    const side=m.scale.x<m.scale.z,width=side?hallWallDepth:R.width;
+    const id=side?(m.position.x>0?2:1):3;
     for(let i=0;i<pos.count;i++){
       v.fromBufferAttribute(pos,i).applyMatrix4(m.matrixWorld);
-      uv.setXY(i,(side?v.z:v.x)/hallPaintTile,v.y/hallPaintTile);
+      uv.setXY(i,T.MathUtils.clamp((side?v.z+R.length/2:v.x+half)/width,0,1),T.MathUtils.clamp(v.y/R.height,0,1));
     }
-    m.geometry=geo;
+    m.geometry=geo;m.material=hallPaintMaterial(M.white.clone(),width,id);
   });
+  hallPaintMaterial(M.white,R.width,4);
   // Каждая входная стена имеет собственную развёртку от пола до потолка.
   // Стена с лазом использует UV из divider().
   const wallFaces=[{mat:M.concrete,width:R.width,id:0,key:"divider"}];
@@ -591,7 +602,7 @@ window.createOSMVisual=function createOSMVisual({T,C,ASSETS,M,scene,canvasTextur
       // На боковой грани ось U идёт вдоль её касательной, V — по толщине стены.
       // Одинаковый масштаб в метрах по обеим осям, без вытягивания на весь лаз.
       const nx=n.getX(i),ny=n.getY(i);
-      for(let j=i;j<i+3;j++)uv.setXY(j,id===2?(-ny*pos.getX(j)+nx*pos.getY(j))/.68:id===1?pos.getX(j)/hallPaintTile:(pos.getX(j)+half)/R.width,id===2?pos.getZ(j)/.68:id===1?pos.getY(j)/hallPaintTile:pos.getY(j)/R.height)
+      for(let j=i;j<i+3;j++)uv.setXY(j,id===2?(-ny*pos.getX(j)+nx*pos.getY(j))/.68:(pos.getX(j)+half)/R.width,id===2?pos.getZ(j)/.68:pos.getY(j)/R.height)
     }
     geo.addGroup(start,pos.count-start,prev);obj(geo,[M.concrete,M.white,material('#fff',0,.95,{map:raw,bumpMap:raw,bumpScale:.003})],scene,0,0,hallWall,true)
   }

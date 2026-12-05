@@ -21,7 +21,7 @@
     fxGap: [9,24], droneLevel: .28, fmLevel: .0266,
     sequencer: {steps:8, stepBeats:.25, level:.023, lowHz:34, highHz:176,
       stepMutationCycles:[5,8], parameterMutationCycles:[21,34], minParameterSeconds:40},
-    fmControl:{defaultVolume:.25, referenceVolume:.75, mode:'Sequencer', filter:1}
+    fmControl:{defaultVolume:.19, referenceVolume:.75, mode:'Sequencer', filter:1}
   };
   const C=AUDIO_CONFIG, TAU=2*Math.PI, beat=60/C.bpm, step=beat/4;
   const db=x=>Number.isFinite(x)?10**(x/20):0;

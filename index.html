@@ -86,11 +86,13 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 <!-- Слабое горизонтальное смещение отдельных строк iframe, без доступа к его DOM. -->
 <svg class="crtFilterDefs" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
   <defs><filter id="crtIframeJitter" x="-2%" y="-3%" width="104%" height="106%" primitiveUnits="userSpaceOnUse" color-interpolation-filters="sRGB">
-    <feTurbulence type="fractalNoise" baseFrequency="0.002 0.39" numOctaves="1" seed="17" result="lineNoise"/>
+    <feTurbulence type="fractalNoise" baseFrequency="0.002 1.17" numOctaves="1" seed="17" result="lineNoise"/>
     <feOffset id="crtIframeOffset" in="lineNoise" dx="0" dy="0" result="lineShift"/>
     <feColorMatrix in="lineShift" type="matrix" values="1 0 0 0 0  0 0 0 0 0.5  0 0 0 0 0.5  0 0 0 0 1" result="lineMap"/>
     <feComponentTransfer in="lineMap" result="lineContrast"><feFuncR type="linear" slope="4" intercept="-1.5"/></feComponentTransfer>
-    <feDisplacementMap in="SourceGraphic" in2="lineContrast" scale="2" xChannelSelector="R" yChannelSelector="G"/>
+    <!-- Субпиксельное смещение через смешивание соседнего сэмпла: Chromium округляет displacement ниже 0.5px. -->
+    <feDisplacementMap in="SourceGraphic" in2="lineContrast" scale="2" xChannelSelector="R" yChannelSelector="G" result="lineSample"/>
+    <feComposite in="lineSample" in2="SourceGraphic" operator="arithmetic" k1="0" k2="0.25" k3="0.75" k4="0"/>
   </filter></defs>
 </svg>
 <canvas id="scene" tabindex="0" aria-label="Пространство выставки. WASD или стрелки — движение, мышь — обзор, E — действие."></canvas>
@@ -134,8 +136,8 @@ svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.55;strok
 <div id="entryGate" hidden><button id="enterExhibition" type="button">Войти <kbd>E</kbd></button></div>
 <div id="boot" role="status">Загружается пространство…</div>
 </main>
-<script src="./visual.js?v=16"></script>
-<script src="./sound.js?v=15"></script>
+<script src="./visual.js?v=16.2"></script>
+<script src="./sound.js?v=16.2"></script>
 <script type="module">
 // CONFIG · Метры, секунды, радианы. Вход со стороны +Z, зал со стороны −Z.
 const CONFIG = {
@@ -461,12 +463,12 @@ crtMat.onBeforeCompile=shader=>{
     .replace('#include <map_fragment>',`#ifdef USE_MAP
       vec2 uvC=vMapUv;
       // Только горизонтальная ошибка строк: без синусоидального изгиба и вертикального дрейфа.
-      float row=floor(uvC.y*240.0);
+      float row=floor(uvC.y*720.0);
       float phase=crtTime*7.0;
       float line0=crtNoise(vec2(row,floor(phase)))-.5;
       float line1=crtNoise(vec2(row,floor(phase)+1.0))-.5;
       float line=mix(line0,line1,smoothstep(.15,.85,fract(phase)));
-      float strength=.0015+.00055*crtNoise(vec2(floor(crtTime*.61),3.0));
+      float strength=.000375+.0001375*crtNoise(vec2(floor(crtTime*.61),3.0));
       uvC.x=clamp(uvC.x+line*strength,0.0,1.0);
       vec4 sampledDiffuseColor=texture2D(map,uvC);
       float scan=.973+.027*cos(vMapUv.y*6.2831853*190.0);
@@ -477,7 +479,7 @@ crtMat.onBeforeCompile=shader=>{
       diffuseColor*=sampledDiffuseColor;
     #endif`);
 };
-crtMat.customProgramCacheKey=()=> 'osm-crt-v16';
+crtMat.customProgramCacheKey=()=> 'osm-crt-v16.2';
 const monitor=obj(crtGeo,crtMat,desk,monX,monY+screen.glassY,monZ+screen.glassZ,false);monitor.rotation.y=screen.angle;
 loadAsset(ASSETS.monitorImage,t=>{
   const image=t.image,aspect=screen.w/screen.h;
@@ -534,8 +536,8 @@ function spot(from,to,color,intensity,angle,dist,shadow){
 const entryFlood=spot(floodSource.toArray(),[-.35,.65,4.30],L.floodColor,L.entry,.90,5.8,true);
 entryLights.push({light:entryFlood,level:entryFlood.intensity});
 // Предустановки пульта T. Проценты отражённого света — множители базовых уровней.
-// Ambient: 100% = 0.15, 6% = прежние 0.009. Входная зона не зависит от этих настроек.
-const hallControl={angleDeg:94,power:164,color:'#f6bf0f',balance:60,wallBounce:100,floorBounce:100,ambient:6};
+// Ambient: 100% = 0.15. Входная зона не зависит от этих настроек.
+const hallControl={angleDeg:52,power:58,color:'#ecba16',balance:60,wallBounce:40,floorBounce:10,ambient:0};
 const deskLampControl={power:L.deskLampPercent};
 const deskLampEntry=entryLights.find(item=>item.light===visual.deskLamp.light);
 function applyDeskLamp(){
